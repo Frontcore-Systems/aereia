@@ -1,33 +1,4 @@
-"""
-The rotor model of the quadcopter.
-
-Simple usage:
-
-    rotors = RotorModel(model)
-    while running:
-        rotors.command(data, rotors.throttle_to_omega(throttle))   # or four speeds in rad/s
-        rotors.apply(data)                                         # before EVERY mj_step
-        mujoco.mj_step(model, data)
-
-The model is the one of the UZH drone-racing papers:
-
-    motor     d(omega)/dt = (omega_cmd - omega) / tau
-    thrust    f   = k_thrust * omega^2       along the rotor axis, at the hub
-    torque    tau = k_torque * omega^2       on the airframe, against the spin
-
-and it is split between the MJCF and this file:
-
-    in the MJCF   motor_N   a speed servo on the propeller hinge. The rotor
-                            speed omega IS the hinge velocity, and the lag is
-                            rigid-body dynamics: rotor inertia / servo gain = tau;
-                  thrust_N  a force at the hub along the rotor axis, with the
-                            reaction torque in its gear.
-    here          the thrust law. MuJoCo has no force that is quadratic in a
-                  joint velocity, so thrust_N.ctrl = k_thrust * omega^2 is
-                  written from the hinge speeds before every step.
-
-
-"""
+"""Rotor model of the quadcopter for MuJoCo."""
 from __future__ import annotations
 
 import mujoco
@@ -37,6 +8,15 @@ N_ROTORS = 4
 
 
 def _numeric(model: mujoco.MjModel, name: str) -> float:
+    """
+    Read one constant from the model.
+
+    Args:
+        model (mujoco.MjModel): Model of the quadcopter.
+        name (str): Name of the numeric element.
+    Returns:
+        value (float): Value of the constant.
+    """
     i = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_NUMERIC, name)
     if i < 0:
         raise ValueError(f"the model has no <numeric name={name!r}>: it was generated without the rotor model")
@@ -44,13 +24,13 @@ def _numeric(model: mujoco.MjModel, name: str) -> float:
 
 
 class RotorModel:
-    """
-    The four rotors of a loaded model: constants, commands, the thrust law and
-    the read-outs.
-
-    """
+    """Four rotors with a speed lag and a thrust that grows with speed squared."""
 
     def __init__(self, model: mujoco.MjModel):
+        """
+        Args:
+            model (mujoco.MjModel): Model of the quadcopter.
+        """
         self.k_thrust = _numeric(model, "rotor_k_thrust")
         self.k_torque = _numeric(model, "rotor_k_torque")
         self.tau = _numeric(model, "rotor_tau")
@@ -66,23 +46,19 @@ class RotorModel:
         if min(self.motor_ids.min(), self.thrust_ids.min(), joints.min()) < 0:
             raise ValueError("the model lacks motor_N / thrust_N actuators or propeller_N_spin joints")
         self.dofs = model.jnt_dofadr[joints]
-        # The spin direction of each rotor is the gear of its motor: +1
-        # counter-clockwise seen from above, -1 clockwise.
+        # The motor gear holds the spin direction of each rotor.
         self.spin = np.sign(model.actuator_gear[self.motor_ids, 0])
         self.max_thrust = self.k_thrust * self.omega_max ** 2
 
-    # ------------------------------------------------------------------
-    # Commands
-    # ------------------------------------------------------------------
-
     def throttle_to_omega(self, throttle, armed: bool = True) -> np.ndarray:
         """
-        Rotor speed command for a throttle in [0, 1], one value or one per rotor.
+        Turn a throttle into rotor speeds.
 
-        Disarmed is zero speed. Armed, the speed goes linearly from idle to the
-        maximum, as a speed-controlled ESC does, so the thrust is quadratic in
-        the throttle.
-
+        Args:
+            throttle (float or array): Throttle from 0 to 1, one value or one per rotor.
+            armed (bool): Whether the motors are armed.
+        Returns:
+            omega (np.ndarray): Speed command of each rotor in rad/s.
         """
         if not armed:
             return np.zeros(N_ROTORS)
@@ -90,36 +66,76 @@ class RotorModel:
         return self.omega_idle + t * (self.omega_max - self.omega_idle)
 
     def command(self, data: mujoco.MjData, omega_cmd) -> None:
-        """Set the commanded rotor speeds, in rad/s: one value or one per rotor."""
+        """
+        Set the speed command of the rotors.
+
+        Args:
+            data (mujoco.MjData): State of the simulation.
+            omega_cmd (float or array): Speed command in rad/s, one value or one per rotor.
+        """
         cmd = np.broadcast_to(np.asarray(omega_cmd, dtype=float), (N_ROTORS,))
         data.ctrl[self.motor_ids] = np.clip(cmd, 0.0, self.omega_max)
 
     def apply(self, data: mujoco.MjData) -> None:
         """
-        The thrust law: thrust = k_thrust * omega^2, from the hinge speeds as
-        they are now. Call it before every mj_step.
+        Set the thrust of each rotor from its speed. Call it before every physics step.
 
+        Args:
+            data (mujoco.MjData): State of the simulation.
         """
         data.ctrl[self.thrust_ids] = self.k_thrust * self.omega(data) ** 2
 
-    # ------------------------------------------------------------------
-    # Read-outs
-    # ------------------------------------------------------------------
-
     def omega(self, data: mujoco.MjData) -> np.ndarray:
-        """Rotor speeds in rad/s, positive in each rotor's own spin direction; never negative."""
+        """
+        Read the speed of the rotors.
+
+        Args:
+            data (mujoco.MjData): State of the simulation.
+        Returns:
+            omega (np.ndarray): Speed of each rotor in rad/s, never negative.
+        """
         return np.maximum(self.spin * data.qvel[self.dofs], 0.0)
 
     def omega_command(self, data: mujoco.MjData) -> np.ndarray:
+        """
+        Read the speed command of the rotors.
+
+        Args:
+            data (mujoco.MjData): State of the simulation.
+        Returns:
+            omega (np.ndarray): Speed command of each rotor in rad/s.
+        """
         return data.ctrl[self.motor_ids].copy()
 
     def thrust(self, data: mujoco.MjData) -> np.ndarray:
-        """Thrust of each rotor in N, as applied in the last step."""
+        """
+        Read the thrust applied in the last physics step.
+
+        Args:
+            data (mujoco.MjData): State of the simulation.
+        Returns:
+            thrust (np.ndarray): Thrust of each rotor in N.
+        """
         return data.actuator_force[self.thrust_ids].copy()
 
     def hover_omega(self, weight: float) -> float:
-        """Rotor speed, in rad/s, at which four equal rotors carry `weight` newtons."""
+        """
+        Find the rotor speed that carries a weight.
+
+        Args:
+            weight (float): Weight of the vehicle in N.
+        Returns:
+            omega (float): Speed of each rotor in rad/s.
+        """
         return float(np.sqrt(weight / (N_ROTORS * self.k_thrust)))
 
     def hover_throttle(self, weight: float) -> float:
+        """
+        Find the throttle that carries a weight.
+
+        Args:
+            weight (float): Weight of the vehicle in N.
+        Returns:
+            throttle (float): Throttle from 0 to 1.
+        """
         return (self.hover_omega(weight) - self.omega_idle) / (self.omega_max - self.omega_idle)
