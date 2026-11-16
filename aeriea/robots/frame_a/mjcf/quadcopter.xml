@@ -110,6 +110,8 @@
       <freejoint name="quadcopter_root"/>
       <inertial pos="-0.0005788271 -6.409621e-06 0.03015537" mass="0.3947850624" fullinertia="0.0002241946 0.0007645199 0.0006457739 1.745913e-07 0.0001153589 1.612827e-08"/>
       <site name="body_origin" class="marker" pos="0 0 0"/>
+      <!-- IMU: on the flight controller, axes as the body -->
+      <site name="imu" class="marker" pos="0.02 0 0.015"/>
       <!-- FPV camera: 30 deg uptilt, pinhole, fovy 90 deg -->
       <camera name="fpv" pos="0.103106 0 0.01665" xyaxes="0 -1 0 -0.5 0 0.866025" fovy="90"/>
       <!-- visual -->
