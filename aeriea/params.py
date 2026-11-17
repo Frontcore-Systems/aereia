@@ -84,6 +84,9 @@ RANDOMIZATION = dict(
     gust_max_velocity=1.0,
 )
 
+# Where Betaflight's PID loop runs: numpy on the host, or a Warp kernel on the device of the simulation.
+FC_BACKENDS = ("numpy", "warp")
+
 # Ranges that are drawn once per run, when the randomization starts. The others are drawn every episode or step.
 STARTUP_RANGES = (
     "add_body_mass", "add_com_displacement", "inertia_scale", "thrust_scale", "yaw_torque_scale", "motor_tau_scale",
