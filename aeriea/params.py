@@ -84,6 +84,11 @@ RANDOMIZATION = dict(
     gust_max_velocity=1.0,
 )
 
+# Ranges that are drawn once per run, when the randomization starts. The others are drawn every episode or step.
+STARTUP_RANGES = (
+    "add_body_mass", "add_com_displacement", "inertia_scale", "thrust_scale", "yaw_torque_scale", "motor_tau_scale",
+)
+
 # Ranges that change nothing, for turning the randomization on one range at a time.
 NO_RANDOMIZATION = dict(
     add_body_mass=(0.0, 0.0),
