@@ -13,7 +13,7 @@ def hover_point(model, fc):
         fc (FlightController): Flight controller that turns the throttle stick into motor output.
     Returns:
         omega (float): Rotor speed at hover in rad/s.
-        throttle (float): Throttle stick at hover, from 0 to 1.
+        throttle (float): Throttle stick at hover between 0 and 1.
     """
     k_thrust = float(model.numeric("rotor_k_thrust").data[0])
     omega_max = float(model.numeric("rotor_omega_max").data[0])
