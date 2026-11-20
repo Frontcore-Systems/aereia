@@ -52,7 +52,7 @@ class RotorModelWarp:
         Set the speed command of the rotors.
 
         Args:
-            omega_cmd (float or array): Speed command in rad/s, one value, one per rotor or one row per world.
+            omega_cmd (float or array): Speed command in rad/s for all rotors, each rotor, or each world.
         """
         cmd = np.broadcast_to(np.asarray(omega_cmd, dtype=np.float32), (self.nworld, N_ROTORS))
         self.omega_cmd.assign(np.ascontiguousarray(cmd))
@@ -69,7 +69,7 @@ class RotorModelWarp:
         Read the speed of the rotors.
 
         Returns:
-            omega (np.ndarray): Speed of each rotor in rad/s, one row per world.
+            omega (np.ndarray): Speed of each rotor of each world in rad/s.
         """
         return np.maximum(self.ref.spin * self.d.qvel.numpy()[:, self.ref.dofs], 0.0)
 
@@ -78,6 +78,6 @@ class RotorModelWarp:
         Read the thrust applied in the last physics step.
 
         Returns:
-            thrust (np.ndarray): Thrust of each rotor in N, one row per world.
+            thrust (np.ndarray): Thrust of each rotor of each world in N.
         """
         return self.d.actuator_force.numpy()[:, self.ref.thrust_ids]
