@@ -7,7 +7,7 @@ def quat_rotate_inverse(q, v):
     Rotate vectors from the world frame into the body frame.
 
     Args:
-        q (torch.Tensor): Attitude of each world as a quaternion, scalar first.
+        q (torch.Tensor): Quaternion of each world.
         v (torch.Tensor): Vector of each world in the world frame.
     Returns:
         v (torch.Tensor): Vector of each world in the body frame.
@@ -19,14 +19,14 @@ def quat_rotate_inverse(q, v):
 
 def quat_from_euler(roll, pitch, yaw):
     """
-    Build quaternions from roll, pitch and yaw.
+    Build quaternions from roll, pitch, and yaw.
 
     Args:
         roll (torch.Tensor): Roll angle of each world in rad.
         pitch (torch.Tensor): Pitch angle of each world in rad.
         yaw (torch.Tensor): Yaw angle of each world in rad.
     Returns:
-        q (torch.Tensor): Attitude of each world as a quaternion, scalar first.
+        q (torch.Tensor): Quaternion of each world.
     """
     cr, sr = torch.cos(0.5 * roll), torch.sin(0.5 * roll)
     cp, sp = torch.cos(0.5 * pitch), torch.sin(0.5 * pitch)
