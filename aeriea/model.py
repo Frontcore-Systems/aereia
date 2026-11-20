@@ -1,4 +1,4 @@
-"""Finding the scene file of inference-suite."""
+"""Find the scene file of inference-suite."""
 import os
 from pathlib import Path
 
@@ -7,7 +7,7 @@ from .params import MODEL_REPOS
 
 def find_model(xml_file=None):
     """
-    Find the scene file: the argument, then QUAD_XML, then the repo next to this one.
+    Find the scene file from the argument, QUAD_XML, or the repo next to this one, in that order.
 
     Args:
         xml_file (str, None): Path to the scene file, or None to look for it.
