@@ -39,7 +39,7 @@ HOVER_TARGET = (0.0, 0.0, 2.0)
 
 # Weight of each hover reward term. Every term is multiplied by the policy step.
 HOVER_REWARD_WEIGHTS = dict(
-    position=1.0, position_coarse=0.3, lin_vel=-0.02, ang_vel=-0.02, action_rate=-0.01, termination=-100.0,
+    position=1.0, position_coarse=0.3, lin_vel=-0.06, ang_vel=-0.02, action_rate=-0.01, termination=-100.0,
 )
 
 # Widths of the two position rewards and the distance that ends an episode in m
