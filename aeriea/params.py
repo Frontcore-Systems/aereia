@@ -29,7 +29,7 @@ ACTION_SCALE = (0.5, 0.5, 0.5, 0.3)
 RESET_NOISE = dict(pos=0.5, tilt=0.3, lin_vel=0.5, ang_vel=1.0)
 
 # Share of the starts on the floor
-GROUND_PROB = 0.0
+GROUND_PROB = 0.2
 
 # Height of a start on the floor in m.
 GROUND_Z = 0.02
@@ -39,7 +39,7 @@ HOVER_TARGET = (0.0, 0.0, 2.0)
 
 # Weight of each hover reward term. Every term is multiplied by the policy step.
 HOVER_REWARD_WEIGHTS = dict(
-    position=1.0, position_coarse=0.0, lin_vel=-0.02, ang_vel=-0.02, action_rate=-0.01, termination=-100.0,
+    position=1.0, position_coarse=0.3, lin_vel=-0.02, ang_vel=-0.02, action_rate=-0.01, termination=-100.0,
 )
 
 # Widths of the two position rewards and the distance that ends an episode in m
