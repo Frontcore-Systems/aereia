@@ -46,7 +46,7 @@ class RotorModel:
         if min(self.motor_ids.min(), self.thrust_ids.min(), joints.min()) < 0:
             raise ValueError("the model lacks motor_N / thrust_N actuators or propeller_N_spin joints")
         self.dofs = model.jnt_dofadr[joints]
-        # The motor gear holds the spin direction of each rotor.
+        # The motor gear holds the spin direction of each rotor
         self.spin = np.sign(model.actuator_gear[self.motor_ids, 0])
         self.max_thrust = self.k_thrust * self.omega_max ** 2
 
