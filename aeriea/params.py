@@ -28,6 +28,11 @@ ACTION_SCALE = (0.5, 0.5, 0.5, 0.3)
 # Half-widths of the random start for position in m, tilt in rad, speed in m/s, and body rate in rad/s
 RESET_NOISE = dict(pos=0.5, tilt=0.3, lin_vel=0.5, ang_vel=1.0)
 
+# Hover starts in the air: the position is drawn evenly from a ball of this radius around the target in m, and the
+# velocity from a ball of this radius in m/s, so a start can be on any side and move in any direction. No start is put
+# below min_height in m, and the downward speed is limited to what max_brake in m/s^2 can stop above that height.
+HOVER_START_BALL = dict(radius=2.0, speed=4.0, min_height=0.1, max_brake=5.0)
+
 # Share of the starts on the floor
 GROUND_PROB = 0.2
 
@@ -43,10 +48,11 @@ HOVER_REWARD_WEIGHTS = dict(
 )
 
 # Widths of the two position rewards and the distance that ends an episode in m
-HOVER_REWARD_PARAMS = dict(position_std=0.5, position_coarse_std=2.0, max_distance=1.5)
+HOVER_REWARD_PARAMS = dict(position_std=0.5, position_coarse_std=2.0, max_distance=5.0)
 
-# Distance that ends an episode with floor starts in m, wider because the target is 2 m away.
-GROUND_MAX_DISTANCE = 3.0
+# Distance that ends an episode in the replay with floor starts in m. The max_distance of the hover reward must be
+# larger than the distance of every start, or training ends that episode in its first step.
+GROUND_MAX_DISTANCE = 5.0
 
 # Model arrays copied per world so the randomizer can change them
 BATCHED_MODEL_FIELDS = (
