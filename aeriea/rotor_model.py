@@ -26,10 +26,11 @@ def _numeric(model: mujoco.MjModel, name: str) -> float:
 class RotorModel:
     """Four rotors with a speed lag and a thrust that grows with speed squared."""
 
-    def __init__(self, model: mujoco.MjModel):
+    def __init__(self, model: mujoco.MjModel, prefix: str = ""):
         """
         Args:
             model (mujoco.MjModel): Model of the quadcopter.
+            prefix (str): What the names of this quadcopter start with in a scene of several.
         """
         self.k_thrust = _numeric(model, "rotor_k_thrust")
         self.k_torque = _numeric(model, "rotor_k_torque")
@@ -40,9 +41,11 @@ class RotorModel:
 
         A, J = mujoco.mjtObj.mjOBJ_ACTUATOR, mujoco.mjtObj.mjOBJ_JOINT
         names = range(1, N_ROTORS + 1)
-        self.motor_ids = np.array([mujoco.mj_name2id(model, A, f"motor_{n}") for n in names])
-        self.thrust_ids = np.array([mujoco.mj_name2id(model, A, f"thrust_{n}") for n in names])
-        joints = np.array([mujoco.mj_name2id(model, J, f"propeller_{n}_spin") for n in names])
+        # The constants above are shared, since every quadcopter of a scene is the same airframe
+        self.prefix = prefix
+        self.motor_ids = np.array([mujoco.mj_name2id(model, A, f"{prefix}motor_{n}") for n in names])
+        self.thrust_ids = np.array([mujoco.mj_name2id(model, A, f"{prefix}thrust_{n}") for n in names])
+        joints = np.array([mujoco.mj_name2id(model, J, f"{prefix}propeller_{n}_spin") for n in names])
         if min(self.motor_ids.min(), self.thrust_ids.min(), joints.min()) < 0:
             raise ValueError("the model lacks motor_N / thrust_N actuators or propeller_N_spin joints")
         self.dofs = model.jnt_dofadr[joints]
@@ -129,7 +132,7 @@ class RotorModel:
             rotors (RotorModelWarp): Rotors that run on the device.
         """
         from .rotor_model_warp import RotorModelWarp
-        return RotorModelWarp(model, data_wp)
+        return RotorModelWarp(model, data_wp, self.prefix)
 
     def hover_omega(self, weight: float) -> float:
         """
