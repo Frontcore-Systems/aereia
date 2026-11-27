@@ -1,4 +1,4 @@
-"""Rotor model of the quadcopter for batches of worlds."""
+"""Rotor model of the quadcopter for batches of drones."""
 import numpy as np
 import torch
 
@@ -6,12 +6,16 @@ from .params import ROTOR_JOINTS
 
 
 class Rotors:
-    """Four rotors per world whose thrust grows with speed squared."""
+    """
+    Four rotors per drone whose thrust grows with speed squared.
+
+    Every table has one row per drone and world, so the rotors of a drone sit where they sit in the single scene.
+    """
 
     def __init__(self, model, device):
         """
         Args:
-            model (mujoco.MjModel): Model of the quadcopter.
+            model (mujoco.MjModel): Model whose first drone gives the places and the constants of them all.
             device (torch.device): Device the simulation runs on.
         """
         # Thrust in N per rad²/s² and top speed in rad/s from the model file
