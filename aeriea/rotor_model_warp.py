@@ -30,13 +30,14 @@ def _rotor_law(
 class RotorModelWarp:
     """Four rotors in every world of a MuJoCo Warp simulation."""
 
-    def __init__(self, mjm: mujoco.MjModel, d):
+    def __init__(self, mjm: mujoco.MjModel, d, prefix: str = ""):
         """
         Args:
             mjm (mujoco.MjModel): Model of the quadcopter on the host.
             d (mujoco_warp.Data): State of the simulation on the device.
+            prefix (str): What the names of this quadcopter start with in a scene of several.
         """
-        self.ref = RotorModel(mjm)
+        self.ref = RotorModel(mjm, prefix)
         self.d = d
         self.device = d.qvel.device
         self.nworld = d.qvel.shape[0]
