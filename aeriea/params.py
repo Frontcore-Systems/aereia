@@ -16,6 +16,9 @@ ACTUATORS = (
 MOTOR_ACTUATORS = ACTUATORS[:4]
 THRUST_ACTUATORS = ACTUATORS[4:]
 
+# Distance between two drones that start side by side in one world in m
+DRONE_SPACING = 1.0
+
 # Folder names of inference-suite, looked for next to this repo.
 MODEL_REPOS = ("inference-suite", "inference_suite", "quadcopter_sim")
 
