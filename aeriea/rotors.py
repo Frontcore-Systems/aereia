@@ -35,13 +35,16 @@ class Rotors:
         omega = torch.clamp(self.spin * qvel[:, self.dofs], min=0.0)
         return torch.cat([motors * self.omega_max, self.k_thrust * omega**2], dim=1)
 
-    def spin_up(self, qvel, idx, omega):
+    def spin_up(self, qvel, omega, mask=None):
         """
         Set the rotors of some worlds spinning.
 
         Args:
             qvel (torch.Tensor): Joint velocities of each world, changed in place.
-            idx (torch.Tensor): Indices of the worlds.
             omega (float): Rotor speed in rad/s.
+            mask (torch.Tensor, None): Whether the rotors of each world are set, or None for every world.
         """
-        qvel[idx.unsqueeze(1), self.dofs.unsqueeze(0)] = self.spin * omega
+        speed = self.spin * omega
+        if mask is not None:
+            speed = torch.where(mask.unsqueeze(1), speed, qvel[:, self.dofs])
+        qvel[:, self.dofs] = speed
