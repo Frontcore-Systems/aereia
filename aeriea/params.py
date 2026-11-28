@@ -31,7 +31,7 @@ RESET_NOISE = dict(pos=0.5, tilt=0.3, lin_vel=0.5, ang_vel=1.0)
 # Hover starts in the air: the position is drawn evenly from a ball of this radius around the target in m, and the
 # velocity from a ball of this radius in m/s, so a start can be on any side and move in any direction. No start is put
 # below min_height in m, and the downward speed is limited to what max_brake in m/s^2 can stop above that height.
-HOVER_START_BALL = dict(radius=2.0, speed=4.0, min_height=0.1, max_brake=5.0)
+HOVER_START_BALL = dict(radius=2.0, speed=2.0, min_height=0.1, max_brake=5.0)
 
 # Share of the starts on the floor
 GROUND_PROB = 0.2
