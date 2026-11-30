@@ -53,10 +53,11 @@ ROTOR_AERO = dict(
 
 # Wake of a rotor as particles. The time between two emissions, the particles of one, and their lifetime are the
 # guesses of the task. The spread S and the virtual origin in lengths l are table I of Kiran, Ayanian, and Breuer,
-# and l is a guess for this frame, half the mean distance between neighbouring rotors. A particle is left out
+# and l is a guess for this frame, half the mean distance between neighbouring rotors. The merge point in lengths l
+# is the one of their page 6, and a jet keeps its half-width of there on the way to it. A particle is left out
 # beyond cut half-widths, where it adds less than a thousandth of what it adds at its centre.
-WAKE = dict(period=0.01, per_emission=4, lifetime=0.3, spread=0.0667, origin=6.0585, length=0.08, cut=6.0,
-            thrust_clamp=(0.3, 1.2))
+WAKE = dict(period=0.01, per_emission=4, lifetime=0.3, spread=0.0667, origin=6.0585, length=0.08, merge=6.5,
+            cut=6.0, thrust_clamp=(0.3, 1.2))
 
 # Bounds of the thrust factor of the vortex ring state, the rate of its noise as omega R over the hover induced
 # velocity, and the inflow factor kappa of Johnson. All but kappa are guesses.
