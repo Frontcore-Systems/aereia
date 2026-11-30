@@ -1,8 +1,10 @@
 """Wake of every rotor as particles that the rotors of the other drones of its world feel as wind."""
+import math
+
 import numpy as np
 import warp as wp
 
-from .params import WAKE
+from .params import ROTOR_RADIUS, WAKE
 
 # Tick no particle was born at, far enough back that it is always past its lifetime
 NEVER = -(2**30)
@@ -11,9 +13,9 @@ NEVER = -(2**30)
 @wp.kernel
 def wake_emit(qpos: wp.array2d(dtype=float), qvel: wp.array2d(dtype=float), wind: wp.array(dtype=wp.vec3),
               running: wp.array(dtype=wp.int32), tick: wp.array(dtype=wp.int32), hubs: wp.array(dtype=wp.vec3),
-              drones: int, nq: int, nv: int, dofs: wp.vec4i, spin: wp.vec4, hover_gain: float, period: int,
-              per_emission: int, ring: int, birth: wp.array2d(dtype=wp.int32), origin: wp.array2d(dtype=wp.vec3),
-              velocity: wp.array2d(dtype=wp.vec3)):
+              drones: int, nq: int, nv: int, dofs: wp.vec4i, spin: wp.vec4, hover_gain: float, jet_gain: float,
+              period: int, per_emission: int, ring: int, birth: wp.array2d(dtype=wp.int32),
+              origin: wp.array2d(dtype=wp.vec3), velocity: wp.array2d(dtype=wp.vec3)):
     """
     Let every running rotor leave the particles of one emission in its ring, once every emission period.
 
@@ -21,8 +23,8 @@ def wake_emit(qpos: wp.array2d(dtype=float), qvel: wp.array2d(dtype=float), wind
     of equation 3 on page 6 and the centreline velocity of equation 4 on page 7, scaled by the induced velocity of
     equation 1 on page 5. It gives the jet no share of the velocity of the vehicle. So a particle starts at the
     rotor hub with the jet velocity alone, in the world frame, and stays behind a rotor that flies on. The jet
-    velocity is the far wake of momentum theory, twice the induced velocity v_i down the rotor axis. v_i solves the
-    relation of Glauert the task gives, v_i = v_h² / sqrt(V² + v_i²), in closed form, with
+    starts with jet_gain times the induced velocity v_i down the rotor axis, which RotorWake.jet_gain works out.
+    v_i solves the relation of Glauert the task gives, v_i = v_h² / sqrt(V² + v_i²), in closed form, with
     v_h = sqrt(T / (2 rho A)) from the thrust of now.
 
     Args:
@@ -38,6 +40,7 @@ def wake_emit(qpos: wp.array2d(dtype=float), qvel: wp.array2d(dtype=float), wind
         dofs (wp.vec4i): Place of the four rotor speeds among the joint velocities of one drone.
         spin (wp.vec4): Spin direction of each rotor.
         hover_gain (float): Hover induced velocity per rotor speed in m/rad, sqrt(k_thrust / (2 rho A)).
+        jet_gain (float): Start speed of the jet over the induced velocity.
         period (int): Physics steps between two emissions.
         per_emission (int): Particles of one emission.
         ring (int): Particles one rotor keeps.
@@ -69,7 +72,7 @@ def wake_emit(qpos: wp.array2d(dtype=float), qvel: wp.array2d(dtype=float), wind
     hover = hover_gain * omega
     air = wp.length_sq(hub_velocity - wind[world])
     induced = wp.sqrt(0.5 * (wp.sqrt(air * air + 4.0 * hover * hover * hover * hover) - air))
-    thrown = -2.0 * induced * axis
+    thrown = -jet_gain * induced * axis
     head = ((now / period) * per_emission) % ring
     slot = (drone * 4 + m) * ring + head
     for j in range(per_emission):
@@ -81,7 +84,7 @@ def wake_emit(qpos: wp.array2d(dtype=float), qvel: wp.array2d(dtype=float), wind
 @wp.kernel
 def wake_wind(qpos: wp.array2d(dtype=float), tick: wp.array(dtype=wp.int32), hubs: wp.array(dtype=wp.vec3),
               drones: int, nq: int, period: int, per_emission: int, ring: int, dt: float, lifetime: float,
-              spread: float, reach: float, cut: float, birth: wp.array2d(dtype=wp.int32),
+              spread: float, reach: float, merged: float, cut: float, birth: wp.array2d(dtype=wp.int32),
               origin: wp.array2d(dtype=wp.vec3), velocity: wp.array2d(dtype=wp.vec3),
               local_wind: wp.array2d(dtype=wp.vec3)):
     """
@@ -89,7 +92,9 @@ def wake_wind(qpos: wp.array2d(dtype=float), tick: wp.array(dtype=wp.int32), hub
 
     The source is 2507.09463v1.pdf. A particle slows with the way s it has come as the centreline of a turbulent
     jet does in equation 4 on page 7, u = u_0 a / (s + a), where a is the distance to the virtual origin of table I.
-    Its half-width grows as in equation 3 on page 6, r = S (s + a). Across a steady jet the particles add up to the
+    Its half-width grows as in equation 3 on page 6, r = S (s + a), which holds beyond the merge point z_m of that
+    page alone. On the way to it figure 8 on page 6 shows a half-width that stays about the same, so it is held at
+    its value of the merge point, r = S (max(s, z_m) + a). Across a steady jet the particles add up to the
     profile of equation 5 on page 7, u / (1 + (sqrt(2) - 1) xi²)² with xi the distance from the axis over r. For
     that each particle is felt with the same bracket to the power -5/2, times its share of the way along the jet.
     The paper fits one merged jet per vehicle, and here every rotor sheds its own particles and their winds add,
@@ -108,6 +113,7 @@ def wake_wind(qpos: wp.array2d(dtype=float), tick: wp.array(dtype=wp.int32), hub
         lifetime (float): Age at which a particle is gone in s.
         spread (float): Growth of the half-width with the way, S.
         reach (float): Distance from the rotor to the virtual origin of its jet in m, a.
+        merged (float): Distance from the virtual origin to the merge point in m, z_m + a.
         cut (float): Half-widths beyond which a particle is left out.
         birth (wp.array2d): Tick each particle of each world was emitted at.
         origin (wp.array2d): Place each particle was emitted at in m.
@@ -145,7 +151,7 @@ def wake_wind(qpos: wp.array2d(dtype=float), tick: wp.array(dtype=wp.int32), hub
                 continue
             way = wp.sqrt(reach * reach + 2.0 * speed * reach * age)
             centre = origin[world, slot] + thrown * ((way - reach) / speed)
-            half = spread * way
+            half = spread * wp.max(way, merged)
             away = wp.length_sq(here - centre) / (half * half)
             if away >= cut * cut:
                 continue
@@ -192,16 +198,36 @@ class RotorWake:
         self._emit = wp.launch(
             wake_emit, dim=rows * 4,
             inputs=[data.qpos, data.qvel, model_wp.opt.wind, running, tick, hubs, layout.drones, layout.nq,
-                    layout.nv, dofs, spin, hover_gain, period, per_emission, self.ring],
+                    layout.nv, dofs, spin, hover_gain, self.jet_gain(), period, per_emission, self.ring],
             outputs=[self.birth, self.origin, self.velocity], device=device, record_cmd=True,
         )
         self._wind = wp.launch(
             wake_wind, dim=rows * 4,
             inputs=[data.qpos, tick, hubs, layout.drones, layout.nq, period, per_emission, self.ring,
-                    float(timestep), WAKE["lifetime"], WAKE["spread"], reach, WAKE["cut"], self.birth,
+                    float(timestep), WAKE["lifetime"], WAKE["spread"], reach,
+                    reach + WAKE["merge"] * WAKE["length"], WAKE["cut"], self.birth,
                     self.origin, self.velocity],
             outputs=[local_wind], device=device, record_cmd=True,
         )
+
+    @staticmethod
+    def jet_gain():
+        """
+        Work out the start speed of a jet over the induced velocity, so that the jet carries the thrust of its rotor.
+
+        The source is 2507.09463v1.pdf. A jet with the profile of equation 5 on page 7,
+        u_0 / (1 + (sqrt(2) - 1) xi²)², and the half-width r carries the momentum flux rho times the integral of u²
+        over its area, which is rho pi u_0² r² / (3 (sqrt(2) - 1)). The thrust of a hovering rotor is
+        T = 2 rho A v_i² with A = pi R², equation 1 on page 5. The two are equal for
+        u_0 = v_i (R / r) sqrt(6 (sqrt(2) - 1)), with r the half-width at the rotor. That is 1.49 v_i here, where
+        figures 7b and 9 show a peak of about 1.0 and the far wake of momentum theory has 2. A rotor that flies
+        keeps the factor on its own v_i, which is a choice of this code.
+
+        Returns:
+            gain (float): Start speed of the jet over the induced velocity.
+        """
+        half = WAKE["spread"] * (WAKE["merge"] + WAKE["origin"]) * WAKE["length"]
+        return math.sqrt(6.0 * (math.sqrt(2.0) - 1.0)) * ROTOR_RADIUS / half
 
     def restart(self, world_mask):
         """
