@@ -17,9 +17,13 @@ def wake_emit(qpos: wp.array2d(dtype=float), qvel: wp.array2d(dtype=float), wind
     """
     Let every running rotor leave the particles of one emission in its ring, once every emission period.
 
-    A particle starts at the rotor hub with the velocity of the hub plus the far wake of momentum theory, twice the
-    induced velocity v_i down the rotor axis. v_i solves the relation of Glauert the task gives,
-    v_i = v_h² / sqrt(V² + v_i²), in closed form, with v_h = sqrt(T / (2 rho A)) from the thrust of now.
+    The source is 2507.09463v1.pdf. Its downwash is a jet along the vehicle axis in air at rest, with the half-width
+    of equation 3 on page 6 and the centreline velocity of equation 4 on page 7, scaled by the induced velocity of
+    equation 1 on page 5. It gives the jet no share of the velocity of the vehicle. So a particle starts at the
+    rotor hub with the jet velocity alone, in the world frame, and stays behind a rotor that flies on. The jet
+    velocity is the far wake of momentum theory, twice the induced velocity v_i down the rotor axis. v_i solves the
+    relation of Glauert the task gives, v_i = v_h² / sqrt(V² + v_i²), in closed form, with
+    v_h = sqrt(T / (2 rho A)) from the thrust of now.
 
     Args:
         qpos (wp.array2d): Joint positions of each world, with the drones one after the other.
@@ -65,7 +69,7 @@ def wake_emit(qpos: wp.array2d(dtype=float), qvel: wp.array2d(dtype=float), wind
     hover = hover_gain * omega
     air = wp.length_sq(hub_velocity - wind[world])
     induced = wp.sqrt(0.5 * (wp.sqrt(air * air + 4.0 * hover * hover * hover * hover) - air))
-    thrown = hub_velocity - 2.0 * induced * axis
+    thrown = -2.0 * induced * axis
     head = ((now / period) * per_emission) % ring
     slot = (drone * 4 + m) * ring + head
     for j in range(per_emission):
