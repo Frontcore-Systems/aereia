@@ -1,0 +1,31 @@
+{
+  "model": "inference/mjcf/scene.xml",
+  "fingerprint": "6c42c2e1576fd546481d77212484ab5eb268734ccee8c8636e16d13e7f5bbf14",
+  "commit": "0f021d1",
+  "versions": {
+    "mujoco": "4.0.1",
+    "mujoco_warp": "4.0.1",
+    "warp": "1.19.0",
+    "torch": "2.6.0+cu124",
+    "numpy": "2.1.1"
+  },
+  "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU",
+  "recorded": {
+    "rotor_law": [
+      "cpu"
+    ],
+    "rotor_aero": [
+      "cpu",
+      "cuda"
+    ],
+    "plant_rollout": [
+      "cpu"
+    ],
+    "hover_rollout": [
+      "cpu"
+    ],
+    "hover_replay": [
+      "cpu"
+    ]
+  }
+}
