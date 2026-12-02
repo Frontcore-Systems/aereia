@@ -19,7 +19,7 @@ import warp as wp
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "sim"))
 sys.path.insert(0, str(ROOT / "inference"))
-from env import QuadHover  # noqa: E402
+from env.hover import QuadHover  # noqa: E402
 from env.params import AERO_FLAGS  # noqa: E402
 from env.rotors import Rotors  # noqa: E402
 from env.rotors import write_controls  # noqa: E402
