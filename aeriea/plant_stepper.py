@@ -1,14 +1,13 @@
-"""Physics alone, from motor commands to the next state, built from the parts QuadBase flies."""
+"""Physics alone on the host side, from motor commands to the next state."""
 import mujoco
 import mujoco_warp as mjw
 import numpy as np
 import warp as wp
 
 from env.drone_layout import DroneLayout
-from env.rotor_aero import RotorAero
+from env.plant import Plant
 from env.rotors import Rotors
 from env.scene_builder import scene_spec
-from env.warp_control import write_controls
 
 # Contacts and constraint rows per world and drone, as QuadBase sizes them
 NCONMAX, NJMAX = 64, 512
@@ -18,7 +17,7 @@ STATE_FIELDS = ("qpos", "qvel", "act", "ctrl", "qfrc_applied", "qacc_warmstart",
 
 
 class PlantStepper:
-    """Runs the rotor law, the rotor aerodynamics, and one MuJoCo Warp step from given motor commands."""
+    """Builds a Plant as QuadBase does and flies it from motor commands of the host."""
 
     def __init__(self, xml_file, worlds, drones=1, device="cpu", timestep=0.001, **aero):
         """
@@ -45,19 +44,8 @@ class PlantStepper:
             self.data = mjw.make_data(self.model, nworld=worlds, nconmax=NCONMAX * drones, njmax=NJMAX * drones)
             self.layout = DroneLayout(self.model, drones)
             self.rotors = Rotors(self.model, wp.device_to_torch(self.device))
-            self.running = wp.ones(self.rows, dtype=wp.int32)
-            self.motors = wp.zeros((self.rows, 4), dtype=float)
-            self._write = wp.launch(
-                write_controls, dim=self.rows,
-                inputs=[self.motors, self.data.qvel, self.running, self.layout.drones, self.layout.nv,
-                        self.layout.nu, wp.vec4i(*self.rotors.dofs.tolist()), wp.vec4(*self.rotors.spin.tolist()),
-                        self.rotors.omega_max, self.rotors.k_thrust],
-                outputs=[self.data.ctrl], record_cmd=True,
-            )
-            self.aero = None
-            if any(aero.values()):
-                self.aero = RotorAero(self.model, self.model_wp, self.data, self.rotors, self.layout, self.rows,
-                                      self.running, timestep, **aero)
+            self.plant = Plant(self.model, self.model_wp, self.data, self.rotors, self.layout, timestep, **aero)
+        self.motors, self.running, self.aero = self.plant.motors, self.plant.running, self.plant.aero
 
     def state(self):
         """
@@ -89,9 +77,7 @@ class PlantStepper:
         """
         self.motors.assign(np.ascontiguousarray(motors, dtype=np.float32))
         with wp.ScopedDevice(self.device):
-            self._write.launch()
-            if self.aero is not None:
-                self.aero.launch()
+            self.plant.controls()
 
     def step(self, motors):
         """
@@ -100,6 +86,6 @@ class PlantStepper:
         Args:
             motors (np.ndarray): Output of the four motors of each drone and world between 0 and 1.
         """
-        self.controls(motors)
+        self.motors.assign(np.ascontiguousarray(motors, dtype=np.float32))
         with wp.ScopedDevice(self.device):
-            mjw.step(self.model_wp, self.data)
+            self.plant.launch()

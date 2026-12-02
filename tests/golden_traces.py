@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT / "inference"))
 from env import QuadHover  # noqa: E402
 from env.params import AERO_FLAGS  # noqa: E402
 from env.rotors import Rotors  # noqa: E402
-from env.warp_control import write_controls  # noqa: E402
+from env.rotors import write_controls  # noqa: E402
 from plant_stepper import STATE_FIELDS, PlantStepper  # noqa: E402
 from viewer.rotor_model import RotorModel  # noqa: E402
 from viewer.rotor_model_warp import RotorModelWarp  # noqa: E402
