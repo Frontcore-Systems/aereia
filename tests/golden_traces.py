@@ -106,7 +106,7 @@ def fingerprint(model):
     digest = hashlib.sha256()
     for owner, prefix in ((model, ""), (model.opt, "opt.")):
         for name in sorted(dir(owner)):
-            if name.startswith("_") or "name" in name or "path" in name:
+            if name.startswith("_") or "name" in name or "path" in name or name == "nbuffer":
                 continue
             value = getattr(owner, name)
             if isinstance(value, (np.ndarray, int, float)) and not isinstance(value, bool):

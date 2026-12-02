@@ -1,6 +1,6 @@
 {
   "model": "inference/mjcf/scene.xml",
-  "fingerprint": "6c42c2e1576fd546481d77212484ab5eb268734ccee8c8636e16d13e7f5bbf14",
+  "fingerprint": "6025125592588626d090c23e050fcc10895b9af8c18b520e79820b68fbe6a930",
   "commit": "0f021d1",
   "versions": {
     "mujoco": "4.0.1",
