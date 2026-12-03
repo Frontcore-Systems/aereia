@@ -121,19 +121,6 @@ class RotorModel:
         """
         return data.actuator_force[self.thrust_ids].copy()
 
-    def warp(self, model: mujoco.MjModel, data_wp):
-        """
-        Make the same rotors for MuJoCo Warp.
-
-        Args:
-            model (mujoco.MjModel): Model of the quadcopter on the host.
-            data_wp (mujoco_warp.Data): State of the simulation on the device.
-        Returns:
-            rotors (RotorModelWarp): Rotors that run on the device.
-        """
-        from .rotor_model_warp import RotorModelWarp
-        return RotorModelWarp(model, data_wp, self.prefix)
-
     def hover_omega(self, weight: float) -> float:
         """
         Find the rotor speed that carries a weight.

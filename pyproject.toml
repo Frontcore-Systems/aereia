@@ -13,7 +13,7 @@ dependencies = ["numpy", "mujoco"]
 [project.optional-dependencies]
 warp = ["warp-lang", "mujoco-warp", "torch"]
 examples = ["gymnasium"]
-test = ["pytest"]
+test = ["pytest", "gymnasium"]
 
 [tool.setuptools.packages.find]
 include = ["*"]
@@ -21,3 +21,7 @@ exclude = ["tests*", "examples*"]
 
 [tool.setuptools.package-data]
 "*" = ["robots/*/mjcf/*.xml", "robots/*/assets/meshes/*/*.stl"]
+
+[tool.pytest.ini_options]
+# The tests import the examples as modules
+pythonpath = ["examples"]

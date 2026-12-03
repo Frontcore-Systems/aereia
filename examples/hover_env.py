@@ -10,9 +10,11 @@ import mujoco
 import numpy as np
 import torch
 import warp as wp
+from gymnasium.utils.env_checker import check_env
 
 import aeriea
 from aeriea.plant_stepper import PlantStepper
+from pd_rate_controller import PdRateController
 
 MODEL = Path(aeriea.__file__).resolve().parent / "robots" / "frame_a" / "mjcf" / "scene.xml"
 
@@ -130,10 +132,6 @@ class HoverEnv(gym.Env):
 
 
 def main():
-    from gymnasium.utils.env_checker import check_env
-
-    from pd_rate_controller import PdRateController
-
     check_env(HoverEnv(max_steps=20), skip_render_check=True)
     print("HoverEnv passes the Gymnasium checks")
     env = HoverEnv(steps_per_action=1, max_steps=4000)

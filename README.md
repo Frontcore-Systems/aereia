@@ -13,7 +13,7 @@ motor commands -> rotor law -> rotor aero -> MuJoCo Warp step -> state
 Python 3.10 or newer.
 
 ```bash
-pip install -e ".[warp,test]"        # The package with MuJoCo Warp, PyTorch, and pytest
+pip install -e ".[warp,test]"        # The package with MuJoCo Warp, PyTorch, pytest, and Gymnasium
 pip install -e ".[warp,examples]"    # Adds Gymnasium for the hover environment
 ```
 
