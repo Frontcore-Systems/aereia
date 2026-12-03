@@ -1,8 +1,4 @@
-"""
-Golden traces of the physics, which test_golden.py compares bit for bit.
-
-Run this file to record them again, only after a named physics change.
-"""
+"""Golden traces of the physics that test_golden.py compares bit for bit."""
 import itertools
 import json
 import subprocess
@@ -29,46 +25,45 @@ META = FIXTURES / "golden_meta.json"
 # Model of the package that every trace flies
 MODEL = Path(aeriea.__file__).resolve().parent / "robots" / "frame_a" / "mjcf" / "scene.xml"
 
-# Every combination of the rotor aerodynamics flags, from none to all four
+# Every combination of the rotor aerodynamics flags
 FLAGS = tuple(name.removeprefix("aero_") for name in AERO_FLAGS)
 COMBOS = tuple(dict(zip(FLAGS, bits)) for bits in itertools.product((False, True), repeat=len(FLAGS)))
 
 # Rotor speed near the hover in rad/s
 HOVER_SPEED = 970.0
 
-# Start of each drone of each world, as place in m, attitude w x y z, velocity in m/s, rates in rad/s, rotor speed
-# in rad/s, and wind of the world in m/s
+# Start of each drone in SI units with the wind of its world last
 STARTS = (
-    # Two level drones, one 0.5 m above the other, so the lower one sits in the wake
+    # Two level drones with the lower one 0.5 m below in the wake of the other
     (((0.0, 0.0, 1.0), (1, 0, 0, 0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), HOVER_SPEED),
      ((0.0, 0.0, 1.5), (1, 0, 0, 0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), HOVER_SPEED), (0.0, 0.0, 0.0)),
-    # Forward flight at 10 m/s, pitched and turning, the second drone 1 m behind and 0.3 m above
+    # Pitched and turning forward flight at 10 m/s with the second drone 1 m behind and 0.3 m above
     (((0.0, 0.0, 2.0), (0.96, 0.05, 0.27, 0.02), (10.0, 0.5, -0.3), (0.4, -0.6, 1.2), 1250.0),
      ((-1.0, 0.0, 2.3), (0.97, -0.03, 0.24, 0.0), (9.5, 0.0, 0.0), (-0.2, 0.3, 0.0), 1200.0), (0.0, 0.0, 0.0)),
-    # Descent at 4 m/s through the vortex ring with a little forward speed, the drones 3 m apart
+    # Descent at 4 m/s through the vortex ring with a little forward speed and the drones 3 m apart
     (((0.0, 0.0, 3.0), (1, 0, 0, 0), (1.0, 0.0, -4.0), (0.0, 0.0, 0.0), HOVER_SPEED),
      ((3.0, 0.0, 3.0), (0.99, 0.1, 0.0, 0.0), (0.0, 0.5, -2.0), (0.0, 0.0, 0.5), 900.0), (0.0, 0.0, 0.0)),
-    # Near the floor, one level and one tilted, moving over it
+    # One level and one tilted drone moving near the floor
     (((0.0, 0.0, 0.08), (1, 0, 0, 0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), HOVER_SPEED),
      ((1.0, 0.0, 0.15), (0.98, 0.17, 0.0, 0.0), (3.0, 0.0, 0.0), (0.0, 0.0, 0.0), 1000.0), (1.0, 0.0, 0.0)),
-    # Steady wind, with rotors near standstill and one turning backwards
+    # Steady wind with rotors near standstill and one turning backwards
     (((0.0, 0.0, 1.0), (1, 0, 0, 0), (2.0, -1.0, 0.5), (0.0, 0.0, 0.0), 0.5),
      ((0.0, 1.0, 1.0), (1, 0, 0, 0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), -50.0), (2.0, -1.0, 0.5)),
-    # Upside down and climbing fast, where the ground rays hit nothing
+    # Upside down and climbing fast where the ground rays hit nothing
     (((0.0, 0.0, 1.0), (0.0, 1.0, 0.0, 0.0), (0.0, 0.0, 8.0), (2.0, 0.0, 0.0), 1500.0),
      ((0.0, 2.0, 1.0), (0.71, 0.0, 0.71, 0.0), (5.0, 5.0, 5.0), (0.0, 3.0, 0.0), 1400.0), (0.0, 0.0, 0.0)),
 )
 
-# Row of a drone that is not running, so it keeps its controls
+# Row of a drone that is not running and keeps its controls
 STOPPED_ROW = 11
 
-# Launches of the rotor aerodynamics on one state, long enough for three wake emissions
+# Launches of the rotor aerodynamics on one state that span three wake emissions
 AERO_LAUNCHES = 25
 
 # Physics steps of the physics alone and how often its state is kept
 PLANT_STEPS, PLANT_EVERY = 300, 10
 
-# Traces each device records, since MuJoCo Warp steps on a CUDA device do not repeat bit for bit
+# Traces each device records because CUDA steps of MuJoCo Warp do not repeat bit for bit
 TRACES = dict(cpu=("rotor_aero", "plant_rollout"), cuda=("rotor_aero",))
 
 
@@ -77,9 +72,9 @@ def combo_name(flags):
     Name a combination of the aerodynamics flags.
 
     Args:
-        flags (dict): Whether each term is on, by its name in FLAGS.
+        flags (dict): Whether each term is on by its name in FLAGS.
     Returns:
-        name (str): Names of the terms that are on joined by a plus, or none.
+        name (str): Names of the terms that are on joined by a plus or none.
     """
     return "+".join(name for name in FLAGS if flags[name]) or "none"
 
@@ -89,7 +84,7 @@ def rotor_law():
     Run every copy of the rotor law on the same motor outputs and rotor speeds.
 
     Returns:
-        trace (dict): Controls of each copy, with the inputs they were given.
+        trace (dict): Controls of each copy with their inputs.
     """
     model = mujoco.MjModel.from_xml_path(str(MODEL))
     rows = 16
@@ -162,7 +157,7 @@ def place(stepper, starts):
 
 def scale_coefficients(aero, drawn):
     """
-    Give every drone its own coefficients, with a wake turbulence that is not zero.
+    Give every drone its own coefficients with some wake turbulence.
 
     Args:
         aero (RotorAero): Rotor aerodynamics whose coefficient table is written.
@@ -176,12 +171,12 @@ def scale_coefficients(aero, drawn):
 
 def rotor_aero(device):
     """
-    Launch the rotor law and the rotor aerodynamics again and again on fixed states, for every combination of flags.
+    Launch the controls again and again on fixed states for every combination of flags.
 
     Args:
         device (str): Warp device to run on.
     Returns:
-        trace (dict): Controls, applied forces and moments, wake wind, and thrust noise after each launch.
+        trace (dict): Controls and applied forces and wake wind and thrust noise after each launch.
     """
     trace = {}
     for flags in COMBOS:
@@ -213,12 +208,12 @@ def rotor_aero(device):
 
 def plant_rollout(device):
     """
-    Fly two drones per world on the physics alone with seeded motor commands, for every combination of flags.
+    Fly two drones per world on seeded motor commands for every combination of flags.
 
     Args:
         device (str): Warp device to run on.
     Returns:
-        trace (dict): State, controls, applied forces, and wake wind every PLANT_EVERY physics steps.
+        trace (dict): State and controls and applied forces and wake wind every PLANT_EVERY steps.
     """
     trace = {}
     starts = STARTS[:4]
@@ -244,7 +239,7 @@ def devices():
     List the devices traces are recorded on.
 
     Returns:
-        devices (list): The CPU, which is bit-reproducible by design, and the first CUDA device when there is one.
+        devices (list): The CPU and the first CUDA device if there is one.
     """
     return ["cpu"] + (["cuda:0"] if torch.cuda.is_available() else [])
 
@@ -275,7 +270,7 @@ def all_traces(device):
 
 
 def record():
-    """Record every trace twice, refuse any that differs between the two, and write the fixtures."""
+    """Record every trace twice and write the ones that repeat as fixtures."""
     FIXTURES.mkdir(exist_ok=True)
     model = mujoco.MjModel.from_xml_path(str(MODEL))
     meta = dict(

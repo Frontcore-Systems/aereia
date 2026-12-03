@@ -1,1 +1,1 @@
-"""Racing quadcopter physics for MuJoCo Warp, from motor commands to the next state."""
+"""Racing quadcopter physics for MuJoCo Warp from motor commands to the next state."""

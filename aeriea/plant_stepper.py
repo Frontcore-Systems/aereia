@@ -1,4 +1,4 @@
-"""Flies the physics from motor commands of the host, one row per drone and world."""
+"""Fly the physics from motor commands on the host."""
 import mujoco
 import mujoco_warp as mjw
 import numpy as np
@@ -9,7 +9,7 @@ from .plant import Plant
 from .rotors import Rotors
 from .scene_builder import scene_spec
 
-# Contacts and constraint rows per world and drone, as QuadBase sizes them
+# Contacts and constraint rows per world and drone
 NCONMAX, NJMAX = 64, 512
 
 # Data fields that hold the whole state between two physics steps
@@ -17,7 +17,7 @@ STATE_FIELDS = ("qpos", "qvel", "act", "ctrl", "qfrc_applied", "qacc_warmstart",
 
 
 class PlantStepper:
-    """Builds a Plant as QuadBase does and flies it from motor commands of the host."""
+    """Builds a Plant and flies it from motor commands on the host."""
 
     def __init__(self, xml_file, worlds, drones=1, device="cpu", timestep=0.001, graph=False, **aero):
         """
@@ -28,7 +28,7 @@ class PlantStepper:
             device (str): Warp device the physics runs on.
             timestep (float): Physics step in s.
             graph (bool): Whether a CUDA device replays one recorded physics step instead of launching every kernel.
-            **aero (bool): Flags of RotorAero, which are flap, wake, vrs, and ground.
+            **aero (bool): Flags of the rotor aerodynamics by name.
         """
         self.device = wp.get_device(device)
         self.worlds, self.drones, self.rows = worlds, drones, worlds * drones
@@ -39,7 +39,7 @@ class PlantStepper:
         self.model.opt.timestep = timestep
         with wp.ScopedDevice(self.device):
             self.model_wp = mjw.put_model(self.model)
-            # QuadBase gives every world its own wind
+            # Every world gets its own wind
             wind = np.tile(self.model.opt.wind, (worlds, 1)).astype(np.float32)
             self.model_wp.opt.wind = wp.array(wind, dtype=wp.vec3)
             self.data = mjw.make_data(self.model, nworld=worlds, nconmax=NCONMAX * drones, njmax=NJMAX * drones)
@@ -47,7 +47,7 @@ class PlantStepper:
             self.rotors = Rotors(self.model, wp.device_to_torch(self.device))
             self.plant = Plant(self.model, self.model_wp, self.data, self.rotors, self.layout, timestep, **aero)
         self.motors, self.running, self.aero = self.plant.motors, self.plant.running, self.plant.aero
-        # One physics step recorded as a CUDA graph, or None to launch the kernels one by one
+        # One physics step recorded as a CUDA graph or None to launch kernel by kernel
         self.graph = None
         if graph and self.device.is_cuda:
             with wp.ScopedDevice(self.device), wp.ScopedCapture(device=self.device) as capture:
@@ -65,10 +65,10 @@ class PlantStepper:
 
     def set_state(self, state):
         """
-        Write a state and work out what follows from it, such as the place of every geom.
+        Write a state and run the forward pass of MuJoCo Warp.
 
         Args:
-            state (dict): Fields of STATE_FIELDS to write, each with one row per world.
+            state (dict): Fields of STATE_FIELDS with one row per world.
         """
         for name, value in state.items():
             getattr(self.data, name).assign(np.ascontiguousarray(value))
@@ -77,7 +77,7 @@ class PlantStepper:
 
     def controls(self, motors):
         """
-        Run the rotor law, and the rotor aerodynamics when one of its terms is on, without a physics step.
+        Run the rotor law and rotor aerodynamics without a physics step.
 
         Args:
             motors (np.ndarray): Output of the four motors of each drone and world between 0 and 1.
@@ -88,7 +88,7 @@ class PlantStepper:
 
     def step(self, motors):
         """
-        Run the rotor law, the rotor aerodynamics, and one physics step.
+        Run the controls and one physics step.
 
         Args:
             motors (np.ndarray): Output of the four motors of each drone and world between 0 and 1.

@@ -1,7 +1,4 @@
-"""
-Test the vortex ring state model against the points and the curves of Johnson TP-2005-213477.
-
-"""
+"""Test the vortex ring state model against the points and curves of Johnson."""
 
 import numpy as np
 import pytest
@@ -9,16 +6,25 @@ import pytest
 from aeriea.params import VRS_GRID, VRS_MODEL
 from aeriea.vrs_inflow import inflow, inflow_table
 
-# Total inflow Vz + v the model curve of figure 39 passes through in vertical descent, read off the figure
+# Total inflow the curve of figure 39 passes through in vertical descent
 FIGURE_39 = ((0.41, 1.24), (0.21, 1.12), (0.00, 1.005), (-0.21, 0.91), (-0.455, 0.85), (-0.61, 0.88), (-0.79, 0.96),
              (-1.00, 1.07), (-1.20, 1.18), (-1.40, 1.25), (-1.51, 1.26), (-1.60, 1.19), (-1.71, 0.96), (-2.30, -1.71),
              (-2.51, -2.01))
-# Points N and X of figure 39 at three in-plane speeds, as Vz and the total inflow there
+# Axial speed and total inflow of points N and X of figure 39 at three in-plane speeds
 CIRCLES = {0.4: ((-0.47, 0.79), (-1.37, 1.16)), 0.6: ((-0.51, 0.70), (-1.22, 1.02)),
            0.8: ((-0.56, 0.54), (-1.06, 0.77))}
 
 
 def total(axial, in_plane):
+    """
+    Add the axial speed and the induced velocity of the model.
+
+    Args:
+        axial (float): Speed along the rotor axis in hover induced velocities.
+        in_plane (float): Speed in the rotor plane in hover induced velocities.
+    Returns:
+        inflow (float): Total inflow through the disc in hover induced velocities.
+    """
     return axial + sum(inflow(axial, in_plane))
 
 
@@ -31,7 +37,7 @@ def test_the_points_of_table_4_are_met():
     m = VRS_MODEL
     assert total(m["z_n"], 0.0) == pytest.approx(m["inflow_n"], abs=1e-9)
     assert total(m["z_x"], 0.0) == pytest.approx(m["inflow_x"], abs=1e-9)
-    # The inflow is level at N and X, which makes them the ends of the unstable band
+    # The inflow is level at N and X at the ends of the unstable band
     for point in (m["z_n"], m["z_x"]):
         assert total(point + 1e-4, 0.0) - total(point - 1e-4, 0.0) == pytest.approx(0.0, abs=1e-6)
     assert inflow(m["z_d"], 0.0)[1] == 0.0 and inflow(m["z_e"], 0.0)[1] == 0.0

@@ -1,4 +1,4 @@
-"""The package imports nothing but the standard library, its numerical stack, and itself."""
+"""The package imports only the standard library and its numerical stack."""
 import ast
 import sys
 from pathlib import Path

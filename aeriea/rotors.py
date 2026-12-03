@@ -15,16 +15,16 @@ def write_controls(motors: wp.array2d(dtype=float), qvel: wp.array2d(dtype=float
 
     Args:
         motors (wp.array2d): Output of the four motors of each drone and world between 0 and 1.
-        qvel (wp.array2d): Joint velocities of each world, with the drones one after the other.
-        running (wp.array): One for each drone and world that is running. The others keep their controls.
+        qvel (wp.array2d): Joint velocities of each world with the drones one after the other.
+        running (wp.array): One for each drone and world that runs.
         drones (int): Drones in each world.
         width (int): Joint velocities of one drone.
         controls (int): Controls of one drone.
         dofs (wp.vec4i): Place of the four rotor speeds among the joint velocities of one drone.
-        spin (wp.vec4): Spin direction of each rotor, where plus one is counter-clockwise from above.
+        spin (wp.vec4): Spin direction of each rotor with plus one counter-clockwise from above.
         omega_max (float): Top rotor speed in rad/s.
         k_thrust (float): Thrust in N per rad²/s².
-        ctrl (wp.array2d): Four speed commands in rad/s and four thrusts in N for each drone, world after world.
+        ctrl (wp.array2d): Four speed commands in rad/s and four thrusts in N for each drone.
     """
     i = wp.tid()
     if running[i] == 0:
@@ -38,11 +38,7 @@ def write_controls(motors: wp.array2d(dtype=float), qvel: wp.array2d(dtype=float
 
 
 class Rotors:
-    """
-    Four rotors per drone whose thrust grows with speed squared.
-
-    Every table has one row per drone and world, so the rotors of a drone sit where they sit in the single scene.
-    """
+    """Four rotors per drone whose thrust grows with speed squared."""
 
     def __init__(self, model, device):
         """
@@ -55,7 +51,7 @@ class Rotors:
         self.omega_max = float(model.numeric("rotor_omega_max").data[0])
         dofs = [model.jnt_dofadr[model.joint(j).id] for j in ROTOR_JOINTS]
         self.dofs = torch.as_tensor(dofs, device=device, dtype=torch.long)
-        # Spin direction of each rotor, where plus one is counter-clockwise from above
+        # Spin direction of each rotor with plus one counter-clockwise from above
         self.spin = torch.as_tensor(np.sign(model.actuator_gear[:4, 0]), dtype=torch.float32, device=device)
 
     def control(self, motors, qvel):
@@ -76,9 +72,9 @@ class Rotors:
         Set the rotors of some worlds spinning.
 
         Args:
-            qvel (torch.Tensor): Joint velocities of each world, changed in place.
+            qvel (torch.Tensor): Joint velocities of each world to change in place.
             omega (float): Rotor speed in rad/s.
-            mask (torch.Tensor, None): Whether the rotors of each world are set, or None for every world.
+            mask (torch.Tensor, None): Whether each world is set or None for every world.
         """
         speed = self.spin * omega
         if mask is not None:

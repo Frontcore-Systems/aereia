@@ -1,4 +1,4 @@
-"""A PD rate controller that flies one quadcopter to a point. It knows nothing of gates and does not race."""
+"""PD rate controller that flies one quadcopter to a point."""
 import mujoco
 import numpy as np
 
@@ -22,7 +22,7 @@ class PdRateController:
             yaw_rate_gain (float): Yaw acceleration per rad/s of yaw rate error in 1/s.
             max_tilt (float): Largest tilt the position loop asks for in rad.
         """
-        # Yaw has gains of its own, since the rotors turn the frame about z far more weakly than about x and y
+        # Yaw has its own gains because the rotors turn the frame about z far more weakly
         self.gains = dict(position=position_gain, velocity=velocity_gain, attitude=attitude_gain, rate=rate_gain,
                           damping=rate_damping, yaw=yaw_gain, yaw_rate=yaw_rate_gain)
         self.max_tilt = max_tilt
@@ -34,25 +34,25 @@ class PdRateController:
         self.omega_max = float(model.numeric("rotor_omega_max").data[0])
         data = mujoco.MjData(model)
         mujoco.mj_forward(model, data)
-        # Rotational inertia of the whole drone about its centre of mass in its own frame, in kg m²
+        # Rotational inertia of the drone about its centre of mass in kg m²
         full = np.zeros((model.nv, model.nv))
-        # MuJoCo 4 reads the mass matrix from the data, and earlier versions take its sparse form qM
+        # MuJoCo 4 reads the mass matrix from the data while older versions take qM
         if hasattr(data, "qM"):
             mujoco.mj_fullM(model, full, data.qM)
         else:
             mujoco.mj_fullM(model, data, full)
         self.inertia = full[3:6, 3:6].copy()
-        # Place of each rotor hub from the centre of mass in m, with the drone level as qpos0 holds it
+        # Place of each rotor hub from the centre of mass in m with the drone level
         arms = np.array([data.site(name).xpos - data.subtree_com[root] for name in ROTOR_SITES])
         # Yaw moment of each rotor per newton of its thrust in m
         yaw = np.array([model.actuator(name).gear[5] for name in THRUST_ACTUATORS])
-        # Thrust, roll, pitch, and yaw moment from the four rotor thrusts, and back
+        # Map from the four rotor thrusts to the thrust and the roll and pitch and yaw moments
         allocation = np.stack([np.ones(4), arms[:, 1], -arms[:, 0], yaw])
         self.mix = np.linalg.inv(allocation)
         self.last_rates = np.zeros(3)
 
     def reset(self):
-        """Forget the body rates of the last call, like after a new start."""
+        """Forget the body rates of the last call."""
         self.last_rates = np.zeros(3)
 
     def motors(self, qpos, qvel, target, yaw=0.0):
@@ -60,8 +60,8 @@ class PdRateController:
         Work out the motor commands of one control step.
 
         Args:
-            qpos (np.ndarray): Joint positions of the drone, whose free joint comes first.
-            qvel (np.ndarray): Joint velocities of the drone, whose free joint comes first.
+            qpos (np.ndarray): Joint positions of the drone with its free joint first.
+            qvel (np.ndarray): Joint velocities of the drone with its free joint first.
             target (np.ndarray): Point to fly to in m.
             yaw (float): Heading to hold in rad.
         Returns:
@@ -74,7 +74,7 @@ class PdRateController:
         rotation = rotation.reshape(3, 3)
 
         accel = self.gains["position"] * (np.asarray(target, float) - position) - self.gains["velocity"] * velocity
-        # The tilt stays below max_tilt, and the drone never asks to fall faster than gravity
+        # The tilt stays below max_tilt and the drone never asks to fall faster than gravity
         lateral = np.linalg.norm(accel[:2])
         cap = self.gravity * np.tan(self.max_tilt)
         if lateral > cap:
@@ -83,17 +83,17 @@ class PdRateController:
         force = self.mass * (accel + np.array([0.0, 0.0, self.gravity]))
         thrust = max(float(force @ rotation[:, 2]), 0.0)
 
-        # Attitude error as the turn from the body z axis to the wanted one, in the body frame
+        # Attitude error as the turn from the body z axis to the wanted one in the body frame
         tilt_error = rotation.T @ np.cross(rotation[:, 2], force / max(np.linalg.norm(force), 1e-9))
         heading = np.arctan2(rotation[1, 0], rotation[0, 0])
         yaw_error = (yaw - heading + np.pi) % (2.0 * np.pi) - np.pi
         wanted = np.array([self.gains["attitude"] * tilt_error[0], self.gains["attitude"] * tilt_error[1],
                            self.gains["yaw"] * yaw_error])
 
-        # PD on the body rates, with the damping on the measured rates only
+        # PD on the body rates with the damping on the measured rates only
         change = (rates - self.last_rates) / self.dt
         self.last_rates = rates
-        # The damping leaves out yaw, since a motor that speeds up turns the frame through its reaction at once
+        # The damping leaves out yaw because a motor that speeds up turns the frame at once
         gain = np.array([self.gains["rate"], self.gains["rate"], self.gains["yaw_rate"]])
         damping = self.gains["damping"] * np.array([1.0, 1.0, 0.0])
         angular = gain * (wanted - rates) - gain * damping * change

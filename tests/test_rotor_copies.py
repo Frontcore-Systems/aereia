@@ -1,4 +1,4 @@
-"""Every copy of the rotor law gives the controls of the reference kernel, to float32 rounding."""
+"""Every copy of the rotor law gives the controls of the reference kernel."""
 from pathlib import Path
 
 import mujoco
@@ -14,7 +14,7 @@ from aeriea.rotors import Rotors, write_controls
 
 MODEL = Path(aeriea.__file__).resolve().parent / "robots" / "frame_a" / "mjcf" / "scene.xml"
 
-# Largest gap to the reference as a share of the control, a few float32 roundings
+# Largest gap to the reference as a share of the control
 RTOL = 1e-6
 
 
@@ -28,7 +28,7 @@ def inputs(model, rotors, rows=64):
         rows (int): Number of drones.
     Returns:
         motors (np.ndarray): Output of the four motors of each drone between 0 and 1.
-        qvel (np.ndarray): Joint velocities of each drone, with the rotors turning forwards.
+        qvel (np.ndarray): Joint velocities of each drone with the rotors turning forwards.
     """
     drawn = np.random.default_rng(3)
     motors = drawn.uniform(0.0, 1.0, (rows, 4)).astype(np.float32)

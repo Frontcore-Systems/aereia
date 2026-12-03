@@ -1,4 +1,4 @@
-"""Where each drone of a scene lies in the state, the controls, and the bodies."""
+"""Place of each drone of a scene in the state of the model."""
 import mujoco
 import numpy as np
 
@@ -7,14 +7,9 @@ from .scene_builder import drone_prefix
 
 
 class DroneLayout:
-    """
-    Finds each drone's part of qpos, qvel, ctrl, and the bodies from the names of the model.
+    """Finds the part of the model state that belongs to each drone."""
 
-    The drones lie one after the other with the same size, so a table of worlds turns into one row per drone and
-    world without a copy. Inside a row the root pose and velocity sit where they sit in the single scene.
-    """
-
-    # Place of the root position, quaternion, velocity, and body rates inside the row of one drone
+    # Place of the root pose and velocity parts inside the row of one drone
     pos, quat = slice(0, 3), slice(3, 7)
     lin_vel, ang_vel = slice(0, 3), slice(3, 6)
     # Root pose and root velocity as one piece each
@@ -43,7 +38,7 @@ class DroneLayout:
             self.ctrl_adr.append(int(model.actuator(prefix + ACTUATORS[0]).id))
             bodies.append(np.flatnonzero(model.body_rootid == root))
             geoms.append(np.flatnonzero(model.body_rootid[model.geom_bodyid] == root))
-        # Bodies and geoms of each drone, one row per drone
+        # Bodies and geoms with one row per drone
         self.bodies, self.geoms = np.stack(bodies), np.stack(geoms)
         self.nq, self.nv, self.nu = (self._width(adr, total) for adr, total in (
             (self.qpos_adr, model.nq), (self.dof_adr, model.nv), (self.ctrl_adr, model.nu)))
@@ -71,7 +66,7 @@ class DroneLayout:
         Args:
             drone (int): Number of the drone from 0.
         Returns:
-            prefix (str): Nothing for drone 0 and like drone_1/ after.
+            prefix (str): Nothing for drone 0 and like drone_1/ for the others.
         """
         return drone_prefix(drone)
 
@@ -122,13 +117,12 @@ class DroneLayout:
 
     def rows(self, table):
         """
-        Turn a table with one line per world into one line per drone and world, world after world.
+        Turn a table of one line per world into one line per drone and world.
 
         Args:
-            table (torch.Tensor): qpos, qvel, or ctrl of every world, or anything else with the drones side by side.
+            table (torch.Tensor): Table of every world with the drones side by side.
         Returns:
-            rows (torch.Tensor): The same memory with the drones of a world on lines that follow each other. With
-                one drone it is the table itself.
+            rows (torch.Tensor): The same memory with one line per drone and world.
         """
         if self.drones == 1:
             return table
@@ -137,13 +131,13 @@ class DroneLayout:
     @staticmethod
     def side_by_side(drones, spacing):
         """
-        Line the drones up beside drone 0, which keeps its place.
+        Line the drones up beside drone 0.
 
         Args:
             drones (int): Number of drones.
             spacing (float): Distance between two neighbours in m.
         Returns:
-            aside (np.ndarray): How far each drone stands to the left of drone 0 in m, by turns right and left.
+            aside (np.ndarray): Distance of each drone to the left of drone 0 in m on alternating sides.
         """
         steps = [(drone + 1) // 2 * (-1 if drone % 2 else 1) for drone in range(drones)]
         return spacing * np.asarray(steps, dtype=np.float64)
@@ -151,7 +145,7 @@ class DroneLayout:
     @staticmethod
     def parking(drones, spot, spacing):
         """
-        Line the drones up where they are out of the way, like after a crash.
+        Line the drones up out of the way after a crash.
 
         Args:
             drones (int): Number of drones.

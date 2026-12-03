@@ -1,4 +1,4 @@
-"""Rotor induced velocity in descent after the vortex ring state model of Johnson, worked out on the host."""
+"""Induced velocity of a rotor in descent after the vortex ring state model of Johnson."""
 from functools import lru_cache
 
 import numpy as np
@@ -8,20 +8,17 @@ from .params import VRS_GRID, VRS_MODEL
 
 def momentum(axial, in_plane, upper=True):
     """
-    Solve the momentum theory of forward flight, v = 1 / sqrt(Vx² + (Vz + v)²), for the induced velocity.
-
-    The source is Johnson TP-2005-213477.pdf, section Rotor Inflow, printed page 3. Every speed is over the hover
-    induced velocity, and the axial speed is positive in climb as there.
+    Solve the momentum theory of forward flight for the induced velocity.
 
     Args:
-        axial (np.ndarray): Speed along the rotor axis Vz, positive in climb.
-        in_plane (np.ndarray): Speed in the rotor plane Vx, zero or more.
-        upper (bool): Whether the largest root is taken where there are several, or the smallest one.
+        axial (np.ndarray): Speed along the rotor axis in hover induced velocities that is positive in climb.
+        in_plane (np.ndarray): Speed in the rotor plane in hover induced velocities.
+        upper (bool): Whether to take the largest root instead of the smallest.
     Returns:
-        induced (np.ndarray): Induced velocity v.
+        induced (np.ndarray): Induced velocity in hover induced velocities.
     """
     axial, in_plane = np.broadcast_arrays(np.asarray(axial, dtype=np.float64), np.asarray(in_plane, np.float64))
-    # The equation squared is v⁴ + 2 Vz v³ + (Vx² + Vz²) v² - 1 = 0, solved through its companion matrix
+    # The squared equation is a quartic in the induced velocity solved through its companion matrix
     companion = np.zeros(axial.shape + (4, 4))
     companion[..., 1, 0] = companion[..., 2, 1] = companion[..., 3, 2] = 1.0
     companion[..., 0, 3] = 1.0
@@ -37,11 +34,11 @@ def momentum_slope(axial, in_plane, induced):
     Differentiate the momentum theory of forward flight by the axial speed.
 
     Args:
-        axial (np.ndarray): Speed along the rotor axis Vz, positive in climb.
-        in_plane (np.ndarray): Speed in the rotor plane Vx.
-        induced (np.ndarray): Induced velocity v there.
+        axial (np.ndarray): Speed along the rotor axis in hover induced velocities that is positive in climb.
+        in_plane (np.ndarray): Speed in the rotor plane in hover induced velocities.
+        induced (np.ndarray): Induced velocity at that speed in hover induced velocities.
     Returns:
-        slope (np.ndarray): dv/dVz from the implicit derivative of the equation.
+        slope (np.ndarray): Derivative of the induced velocity by the axial speed.
     """
     through = axial + induced
     return -induced * through / (in_plane**2 + through**2 + induced * through)
@@ -64,14 +61,10 @@ def inflow(axial, in_plane, model=None):
     """
     Work out the induced velocity of a rotor with the algorithm of table 3 of Johnson.
 
-    The source is Johnson TP-2005-213477.pdf, table 3 on printed page 23 with the points of table 4 on page 24.
-    The last segment ends at point E as the text on page 14 says, and the values at N and X are the ones of
-    axial flow, which is the reading that gives figure 39. Every speed is over the hover induced velocity.
-
     Args:
-        axial (float): Speed along the rotor axis Vz, positive in climb.
-        in_plane (float): Speed in the rotor plane Vx, zero or more.
-        model (dict, None): Points of the model, or None for VRS_MODEL.
+        axial (float): Speed along the rotor axis in hover induced velocities that is positive in climb.
+        in_plane (float): Speed in the rotor plane in hover induced velocities.
+        model (dict, None): Points of the model or None for VRS_MODEL.
     Returns:
         baseline (float): Induced velocity of the baseline curve.
         added (float): Inflow the vortex ring state adds to it.
@@ -104,7 +97,7 @@ def inflow(axial, in_plane, model=None):
             # The inflow of axial momentum theory at N and X is what the model lifts to its own values there
             at_n = (m["inflow_n"] - (m["z_n"] + float(momentum(m["z_n"], 0.0)))) * fade
             at_x = (m["inflow_x"] - (m["z_x"] + float(momentum(m["z_x"], 0.0)))) * fade
-            # The whole inflow is level at N and X, which is the stability boundary
+            # The whole inflow is level at the stability boundary N and X
             slope_n = -(1.0 + momentum_slope(z_n, x, float(momentum(z_n, x))))
             slope_x = -(1.0 + momentum_slope(z_x, x, float(momentum(z_x, x))))
             value = lambda at: [1.0, at, at**2, at**3]  # noqa: E731
@@ -126,8 +119,8 @@ def inflow_table():
     Tabulate the model over the in-plane and the axial speed of VRS_GRID for the lookup on the device.
 
     Returns:
-        baseline (np.ndarray): Induced velocity of the baseline curve, one row per in-plane speed.
-        added (np.ndarray): Inflow the vortex ring state adds, of the same shape.
+        baseline (np.ndarray): Induced velocity of the baseline curve with one row per in-plane speed.
+        added (np.ndarray): Inflow the vortex ring state adds in the same shape.
     """
     rows, columns = np.linspace(*VRS_GRID["in_plane"]), np.linspace(*VRS_GRID["axial"])
     table = np.array([[inflow(z, x) for z in columns] for x in rows], dtype=np.float64)

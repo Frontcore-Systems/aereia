@@ -1,4 +1,4 @@
-"""Rotor aerodynamics of the quadcopter on the simulation device, one term per flag."""
+"""Rotor aerodynamics of the quadcopter with one term per flag."""
 import math
 
 import mujoco
@@ -11,8 +11,7 @@ from .params import (AIR_DENSITY, GROUND, ROOT_BODY, ROTOR_AERO, ROTOR_RADIUS, R
 from .rotor_wake import RotorWake
 from .vrs_inflow import inflow_table
 
-# Columns of the coefficient table, each with its nominal value in ROTOR_AERO, its factor in the randomizer, and
-# the flag that draws the factor
+# Columns of the coefficient table with their randomizer factor and the flag that draws it
 COEFFICIENTS = (
     ("drag", "rotor_drag_scale", "flap"), ("inflow", "rotor_inflow_scale", "flap"),
     ("flap", "rotor_flap_scale", "flap"), ("thrust_decay", "thrust_decay_scale", "wake"),
@@ -31,7 +30,7 @@ def lookup(table: wp.array2d(dtype=float), row: float, column: float):
         row (float): Place along the rows in grid steps.
         column (float): Place along the columns in grid steps.
     Returns:
-        value (float): Value between the four points around the place, and at the edge beyond it.
+        value (float): Value interpolated between the four points around the place.
     """
     r = wp.clamp(row, 0.0, float(table.shape[0] - 1) - 1.0e-4)
     c = wp.clamp(column, 0.0, float(table.shape[1] - 1) - 1.0e-4)
@@ -60,30 +59,21 @@ def rotor_drag_flap(qpos: wp.array2d(dtype=float), qvel: wp.array2d(dtype=float)
     """
     Write the rotor drag and the blade flapping moment of every drone onto its free joint.
 
-    The source is 2306.04485v1.pdf, page 2. Equation 8 is the rotor drag D_i = -K eta_i v_ai with
-    K = diag(k_d, k_d, k_z), and equation 9 is the flapping moment m_i = -k_flap eta_i v_ai x b_3. The sums f_a and
-    m_a close section II-B, with the drag acting at the rotor hub. The paper leaves v_ai undefined, so it is the
-    velocity of hub i less the wind there, in the body frame. Its thrust k_eta eta² is our k_thrust omega², and it
-    uses no thrust coefficient that would need a mapping. The k_z entry stands for thrust lost to flow along the
-    axis, so the wake of another drone and a descent are left out of it when the wake or the vortex ring state
-    term works out that thrust itself.
-
     Args:
-        qpos (wp.array2d): Joint positions of each world, with the drones one after the other.
-        qvel (wp.array2d): Joint velocities of each world, with the drones one after the other.
+        qpos (wp.array2d): Joint positions of each world with the drones one after the other.
+        qvel (wp.array2d): Joint velocities of each world with the drones one after the other.
         wind (wp.array): Wind of each world in the world frame in m/s.
         local_wind (wp.array2d): Wind added at each rotor of each drone and world in the world frame in m/s.
-        coefficients (wp.array2d): k_d and k_z in N s²/(rad m) and k_flap in N s²/rad of each drone and world.
+        coefficients (wp.array2d): Coefficients of each drone and world in the order of COEFFICIENTS.
         hubs (wp.array): Place of the four rotor hubs in the body frame in m.
         drones (int): Drones in each world.
-        nq (int): Joint positions of one drone, with its place at entries 0 to 2 and its attitude at 3 to 6.
-        nv (int): Joint velocities of one drone, with its velocity in m/s at 0 to 2 and its rates in rad/s at 3 to 5.
+        nq (int): Joint positions of one drone.
+        nv (int): Joint velocities of one drone.
         dofs (wp.vec4i): Place of the four rotor speeds among the joint velocities of one drone.
-        spin (wp.vec4): Spin direction of each rotor, where plus one is counter-clockwise from above.
+        spin (wp.vec4): Spin direction of each rotor with plus one counter-clockwise from above.
         wake (int): One when the wake term changes the thrust in the wind of other drones.
         vrs (int): One when the vortex ring state term changes the thrust in descent.
-        qfrc (wp.array2d): Applied force in N in the world frame and moment in N m in the body frame on the free
-            joint of each drone, world after world.
+        qfrc (wp.array2d): Applied force in N in the world frame and moment in N m in the body frame on each free joint.
     """
     i = wp.tid()
     world = i / drones
@@ -128,35 +118,20 @@ def rotor_thrust(qpos: wp.array2d(dtype=float), qvel: wp.array2d(dtype=float), w
                  fade: float, lowest: float, cap: float, noise: wp.array2d(dtype=float),
                  ctrl: wp.array2d(dtype=float)):
     """
-    Write the thrust of every rotor of every running drone, changed by the wake, the descent, and the ground.
-
-    Wake, AeroDynamicModeling.pdf equation 6 on page 3. The thrust changes by -b_v v_on omega² in a flow v_on from
-    above, which here is the wind of the other wakes along the rotor axis. The bounds are the ones of the task.
-
-    Descent, Johnson TP-2005-213477.pdf. The induced velocity v comes from table 3 on printed page 23 as
-    v = kappa (v_base + f dv), printed page 14, read from a table over Vx and Vz in hover induced velocities
-    v_h = sqrt(T / (2 rho A)), with Vz positive in climb. Its thrust coefficient is ours, C_T = T / (rho A (Omega R)²).
-    Johnson gives no thrust for a rotor of fixed pitch, so the thrust follows the inflow through the disc in a line,
-    as his blade element relation on printed page 3 does, T / T_0 = 1 - s ((Vz + v) - (Vz + v) of level flight).
-    The slope s = 2 k_z / sqrt(2 rho A k_thrust) makes it meet the k_z term of RotorPy at the hover, and it is a
-    choice of this code. So is the thrust noise, which grows with the inflow the vortex ring state adds.
-
-    Ground, AFM_TR_11-17.pdf. Equation 3 on page 5 is T_IGE / T_OGE = 1 / (1 - (cos chi / (4 Z / R))²) with the
-    wake angle of equation 7 on page 6, cos chi = (2 / C_T) (sqrt(mu⁴ + C_T² / 4) - mu²), and equation 2 on page 4
-    keeps Z / R above 0.25. The hover limit of its equation 4 shows its C_T is twice ours, 2 T / (rho A (Omega R)²).
+    Write the thrust of every running rotor with the wake and descent and ground factors.
 
     Args:
-        qpos (wp.array2d): Joint positions of each world, with the drones one after the other.
-        qvel (wp.array2d): Joint velocities of each world, with the drones one after the other.
+        qpos (wp.array2d): Joint positions of each world with the drones one after the other.
+        qvel (wp.array2d): Joint velocities of each world with the drones one after the other.
         wind (wp.array): Wind of each world in the world frame in m/s.
         local_wind (wp.array2d): Wind of the other wakes at each rotor in the world frame in m/s.
-        coefficients (wp.array2d): Coefficients of each drone and world, in the order of COEFFICIENTS.
-        running (wp.array): One for each drone and world that is running. The others keep their controls.
+        coefficients (wp.array2d): Coefficients of each drone and world in the order of COEFFICIENTS.
+        running (wp.array): One for each drone and world that runs.
         tick (wp.array): Physics steps since the environment was made.
         hubs (wp.array): Place of the four rotor hubs in the body frame in m.
-        baseline (wp.array2d): Induced velocity of the baseline curve of Johnson over v_h, by Vx and Vz.
-        added (wp.array2d): Inflow the vortex ring state adds over v_h, by Vx and Vz.
-        distance (wp.array2d): Distance from each rotor to the ground along its axis in m, minus one for none.
+        baseline (wp.array2d): Baseline induced velocity over v_h by in-plane and axial speed.
+        added (wp.array2d): Inflow the vortex ring state adds over v_h by in-plane and axial speed.
+        distance (wp.array2d): Distance from each rotor to the ground along its axis in m.
         drones (int): Drones in each world.
         nq (int): Joint positions of one drone.
         nv (int): Joint velocities of one drone.
@@ -164,7 +139,7 @@ def rotor_thrust(qpos: wp.array2d(dtype=float), qvel: wp.array2d(dtype=float), w
         dofs (wp.vec4i): Place of the four rotor speeds among the joint velocities of one drone.
         spin (wp.vec4): Spin direction of each rotor.
         k_thrust (float): Thrust in N per rad²/s².
-        hover_gain (float): Hover induced velocity per rotor speed in m/rad, sqrt(k_thrust / (2 rho A)).
+        hover_gain (float): Hover induced velocity per rotor speed in m/rad.
         radius (float): Rotor radius in m.
         dt (float): Physics step in s.
         wake (int): One when the wake term is on.
@@ -172,20 +147,20 @@ def rotor_thrust(qpos: wp.array2d(dtype=float), qvel: wp.array2d(dtype=float), w
         ground (int): One when the ground effect term is on.
         wake_low (float): Lowest thrust factor of the wake term.
         wake_high (float): Highest thrust factor of the wake term.
-        grid (wp.vec4): Lowest Vx, grid steps per unit of Vx, lowest Vz, and grid steps per unit of Vz of the tables.
-        inflow_gain (float): Slope s per unit of k_z, 2 / sqrt(2 rho A k_thrust).
+        grid (wp.vec4): Lowest speed and grid steps per unit speed of both table axes.
+        inflow_gain (float): Slope s of the thrust per unit of k_z.
         kappa (float): Inflow factor of Johnson.
-        peak (float): Largest inflow the vortex ring state adds over v_h, which scales its thrust noise.
+        peak (float): Largest inflow the vortex ring state adds over v_h.
         vrs_low (float): Lowest thrust factor of the vortex ring state term.
         vrs_high (float): Highest thrust factor of the vortex ring state term.
-        noise_rate (float): Rate of the thrust noise as omega R / v_h.
-        coefficient (float): Thrust coefficient of the ground effect source, 2 k_thrust / (rho pi R⁴).
+        noise_rate (float): Rate of the thrust noise in units of v_h over the rotor radius.
+        coefficient (float): Thrust coefficient C_T of the ground effect source.
         reach (float): Height in rotor radii beyond which the ground adds nothing.
         fade (float): Rotor radii below the reach over which the gain fades out.
         lowest (float): Lowest height in rotor radii the ratio is worked out for.
         cap (float): Highest thrust ratio of the ground effect.
-        noise (wp.array2d): Thrust noise of each rotor with a spread of one, kept between the steps.
-        ctrl (wp.array2d): Four speed commands in rad/s and four thrusts in N for each drone, world after world.
+        noise (wp.array2d): Thrust noise of each rotor with a spread of one.
+        ctrl (wp.array2d): Four speed commands in rad/s and four thrusts in N for each drone.
     """
     i = wp.tid()
     if running[i] == 0:
@@ -214,7 +189,7 @@ def rotor_thrust(qpos: wp.array2d(dtype=float), qvel: wp.array2d(dtype=float), w
                 changed += coefficients[i, 4] * wp.min(wp.length(felt) / hover, 1.0) * wp.randn(random)
                 factor *= wp.clamp(changed, wake_low, wake_high)
             if vrs == 1:
-                # The noise is kept going in every state, so it is there when the rotor enters the vortex ring
+                # The noise runs in every state so it is ready when the rotor enters the vortex ring
                 keep = wp.max(1.0 - noise_rate * hover / radius * dt, 0.0)
                 noise[i, m] = keep * noise[i, m] + wp.sqrt(1.0 - keep * keep) * wp.randn(random)
                 if air[2] < 0.0:
@@ -247,13 +222,12 @@ class RotorAero:
         """
         Args:
             model (mujoco.MjModel): Model whose first drone gives the places of the rotor hubs.
-            model_wp (mujoco_warp.Model): Model of the simulation, whose wind of each world is read.
-            data (mujoco_warp.Data): Data of the simulation. Its qpos and qvel are read, and its qfrc_applied and
-                its thrust controls are written.
-            rotors (Rotors): Rotor model that holds the constants, the places of the rotor speeds, and the spins.
+            model_wp (mujoco_warp.Model): Model of the simulation.
+            data (mujoco_warp.Data): Data of the simulation.
+            rotors (Rotors): Rotor constants and joint places and spin directions.
             layout (DroneLayout): Where each drone lies in the state and the controls.
             rows (int): Number of drones in all worlds together.
-            running (wp.array): One for each drone and world that is running.
+            running (wp.array): One for each drone and world that runs.
             timestep (float): Physics step in s.
             flap (bool): Whether the rotor drag and the blade flapping of RotorPy are on.
             wake (bool): Whether the rotors feel the wakes of the other drones of their world.
@@ -262,15 +236,15 @@ class RotorAero:
         """
         device = data.qvel.device
         self.flags = dict(flap=bool(flap), wake=bool(wake), vrs=bool(vrs), ground=bool(ground))
-        # Nominal coefficients, which the factors of the randomizer multiply
+        # Nominal coefficients that the randomizer factors multiply
         self.nominal = tuple(ROTOR_AERO[name] for name, _, _ in COEFFICIENTS)
         self.coefficients = wp.array(np.tile(np.asarray(self.nominal, dtype=np.float32), (rows, 1)), dtype=float,
                                      device=device)
         self._table = wp.to_torch(self.coefficients)
-        # Wind the wakes of other drones add at each rotor in m/s, which is none until a wake writes it
+        # Wind the wakes of other drones add at each rotor in m/s
         self.local_wind = wp.zeros((rows, 4), dtype=wp.vec3, device=device)
         self.hubs = wp.array(self.hub_places(model), dtype=wp.vec3, device=device)
-        # Physics steps since the environment was made, which time the wake and seed the noise
+        # Physics steps since the start that time the wake and seed the noise
         self.tick = wp.zeros(1, dtype=wp.int32, device=device)
         area = math.pi * ROTOR_RADIUS**2
         hover_gain = math.sqrt(rotors.k_thrust / (2.0 * AIR_DENSITY * area))
@@ -286,7 +260,7 @@ class RotorAero:
             base, more = inflow_table() if vrs else (np.zeros((2, 2), np.float32), np.zeros((2, 2), np.float32))
             (x_low, x_high, x_count), (z_low, z_high, z_count) = VRS_GRID["in_plane"], VRS_GRID["axial"]
             grid = wp.vec4(x_low, (x_count - 1) / (x_high - x_low), z_low, (z_count - 1) / (z_high - z_low))
-            # Inflow the model adds at point X in axial flow, where momentum theory gives 2
+            # Inflow the model adds at point X in axial flow
             peak = VRS_MODEL["inflow_x"] - (VRS_MODEL["z_x"] + 2.0)
             self.baseline = wp.array(base, dtype=float, device=device)
             self.added = wp.array(more, dtype=float, device=device)
@@ -319,7 +293,7 @@ class RotorAero:
         Name the factors of the randomizer the terms that are on use.
 
         Returns:
-            names (list): Names of the factors, each drawn for every drone every episode.
+            names (list): Names of the factors drawn for every drone every episode.
         """
         return [scale for _, scale, flag in COEFFICIENTS if self.flags[flag]]
 
@@ -348,10 +322,10 @@ class RotorAero:
 
     def set_scales(self, values):
         """
-        Take the factors of the randomizer into the coefficients, in place so a recorded reset can do it.
+        Write the randomizer factors into the coefficients in place.
 
         Args:
-            values (dict): Factors of the randomizer by name, one row per drone and world.
+            values (dict): Randomizer factors by name with one row per drone and world.
         """
         for column, (_, scale, flag) in enumerate(COEFFICIENTS):
             if self.flags[flag]:
@@ -368,7 +342,7 @@ class RotorAero:
             self.wake.restart(world_mask)
 
     def launch(self):
-        """Launch the kernels of one physics step, which go into its CUDA graph."""
+        """Launch the kernels of one physics step."""
         if self.wake is not None:
             self.wake.launch()
         if self.rays is not None:

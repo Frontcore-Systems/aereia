@@ -59,7 +59,7 @@ Each term is off by default and turned on by its flag.
 | `vrs` | Vortex ring state, which changes the thrust in descent | Johnson, NASA TP-2005-213477 |
 | `ground` | Ground effect | Cheeseman and Bennett, with the forward flight form of Leishman |
 
-Every number has its source next to it in `aeriea/params.py`.
+`docs/physics.md` writes out every term with its equations and the source of each number.
 
 ## Rotor law
 
@@ -95,7 +95,8 @@ The PD rate controller flies to points. It does not race, and it knows nothing o
 
 | task | mechanism | file |
 |---|---|---|
-| Change a constant of the physics | One params file, with the source of each number | `aeriea/params.py` |
+| Read where a term of the physics comes from | Its equations and sources | `docs/physics.md` |
+| Change a constant of the physics | One params file | `aeriea/params.py` |
 | Change the rotor law | The kernel `write_controls`, then its three copies | `aeriea/rotors.py`, `aeriea/rotor_model.py`, `aeriea/rotor_model_warp.py` |
 | Change what one step runs | `Plant.launch` | `aeriea/plant.py` |
 | Fly the physics from the host | `PlantStepper` | `aeriea/plant_stepper.py` |

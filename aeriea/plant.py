@@ -1,4 +1,4 @@
-"""Physics of the quadcopters on the device, from motor commands to the next state."""
+"""Physics of the quadcopters on the device from motor commands to the next state."""
 import mujoco_warp
 import torch
 import warp as wp
@@ -8,19 +8,19 @@ from .rotors import write_controls
 
 
 class Plant:
-    """Runs the rotor law, the rotor aerodynamics, and one MuJoCo Warp step from the motor commands on the device."""
+    """Steps the quadcopters on the device from their motor commands."""
 
     def __init__(self, model, model_wp, data, rotors, layout, timestep, motors=None, flap=False, wake=False,
                  vrs=False, ground=False):
         """
         Args:
             model (mujoco.MjModel): Model whose first drone gives the places of the rotor hubs.
-            model_wp (mujoco_warp.Model): Model of the simulation, with one wind per world.
-            data (mujoco_warp.Data): Data of the simulation, which every launch steps.
-            rotors (Rotors): Rotor constants, the places of the rotor speeds, and the spins.
+            model_wp (mujoco_warp.Model): Model of the simulation with one wind per world.
+            data (mujoco_warp.Data): Data of the simulation.
+            rotors (Rotors): Rotor constants and joint places and spin directions.
             layout (DroneLayout): Where each drone lies in the state and the controls.
             timestep (float): Physics step in s.
-            motors (wp.array2d, None): Motor commands to read, or None to make a buffer of zeros.
+            motors (wp.array2d, None): Motor commands to read or None for a new buffer of zeros.
             flap (bool): Whether the rotor drag and the blade flapping of RotorPy are on.
             wake (bool): Whether the rotors feel the wakes of the other drones of their world.
             vrs (bool): Whether the vortex ring state model changes the thrust in descent.
@@ -29,11 +29,11 @@ class Plant:
         device = data.qvel.device
         self.model_wp, self.data = model_wp, data
         rows = data.qvel.shape[0] * layout.drones
-        # Command of each motor of each drone and world between 0 and 1, which a controller writes
+        # Command of each motor of each drone and world between 0 and 1
         self.motors = wp.zeros((rows, 4), dtype=float, device=device) if motors is None else motors
         if tuple(self.motors.shape) != (rows, 4):
             raise ValueError(f"motors needs the shape {(rows, 4)}, got {tuple(self.motors.shape)}")
-        # One for each drone and world that is running, which the others keep their controls
+        # One for each drone and world that runs while the others keep their controls
         self.running = wp.ones(rows, dtype=wp.int32, device=device)
         self._write = wp.launch(
             write_controls, dim=rows,
@@ -63,6 +63,6 @@ class Plant:
             self.aero.launch()
 
     def launch(self):
-        """Launch the rotor law, the rotor aerodynamics, and one physics step, which a CUDA graph can record."""
+        """Launch the controls and one physics step."""
         self.controls()
         mujoco_warp.step(self.model_wp, self.data)

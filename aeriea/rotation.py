@@ -19,7 +19,7 @@ def quat_rotate_inverse(q, v):
 
 def quat_from_euler(roll, pitch, yaw):
     """
-    Build quaternions from roll, pitch, and yaw.
+    Build quaternions from Euler angles.
 
     Args:
         roll (torch.Tensor): Roll angle of each world in rad.

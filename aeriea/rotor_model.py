@@ -41,7 +41,7 @@ class RotorModel:
 
         A, J = mujoco.mjtObj.mjOBJ_ACTUATOR, mujoco.mjtObj.mjOBJ_JOINT
         names = range(1, N_ROTORS + 1)
-        # The constants above are shared, since every quadcopter of a scene is the same airframe
+        # Every quadcopter of a scene shares these constants as the same airframe
         self.prefix = prefix
         self.motor_ids = np.array([mujoco.mj_name2id(model, A, f"{prefix}motor_{n}") for n in names])
         self.thrust_ids = np.array([mujoco.mj_name2id(model, A, f"{prefix}thrust_{n}") for n in names])
@@ -81,7 +81,7 @@ class RotorModel:
 
     def apply(self, data: mujoco.MjData) -> None:
         """
-        Set the thrust of each rotor from its speed. Call it before every physics step.
+        Set the thrust of each rotor from its speed before a physics step.
 
         Args:
             data (mujoco.MjData): State of the simulation.
@@ -95,7 +95,7 @@ class RotorModel:
         Args:
             data (mujoco.MjData): State of the simulation.
         Returns:
-            omega (np.ndarray): Speed of each rotor in rad/s, never negative.
+            omega (np.ndarray): Speed of each rotor in rad/s that is never negative.
         """
         return np.maximum(self.spin * data.qvel[self.dofs], 0.0)
 

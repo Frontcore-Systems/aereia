@@ -1,11 +1,4 @@
-"""
-Fly one quadcopter of aeriea from the floor through a few waypoints with the PD rate controller.
-
-    python examples/fly_waypoints.py                 # On the first CUDA device, or the CPU without one
-    python examples/fly_waypoints.py --aero          # With the rotor drag, the vortex ring state, and the ground effect
-
-The controller flies to points and does not race.
-"""
+"""Fly one quadcopter from the floor through a few waypoints with the PD rate controller."""
 import argparse
 import time
 from pathlib import Path
@@ -20,7 +13,7 @@ from pd_rate_controller import PdRateController
 
 MODEL = Path(aeriea.__file__).resolve().parent / "robots" / "frame_a" / "mjcf" / "scene.xml"
 
-# Points to fly through in m, the first one straight above the start
+# Points to fly through in m with the first one straight above the start
 WAYPOINTS = ((0.0, 0.0, 1.5), (2.0, 0.0, 1.5), (2.0, 2.0, 2.0), (0.0, 2.0, 1.5), (0.0, 0.0, 1.0))
 
 # A point counts as reached this close to it in m and this slow in m/s
@@ -35,7 +28,7 @@ def default_device():
     Pick the device the physics runs on.
 
     Returns:
-        device (str): The first CUDA device, or the CPU without one.
+        device (str): The first CUDA device or the CPU without one.
     """
     return "cuda:0" if wp.get_cuda_device_count() > 0 else "cpu"
 
@@ -46,10 +39,10 @@ def fly(waypoints=WAYPOINTS, device=None, aero=False):
 
     Args:
         waypoints (tuple): Points in m.
-        device (str, None): Warp device, or None for the default one.
-        aero (bool): Whether the rotor drag, the vortex ring state, and the ground effect are on.
+        device (str, None): Warp device or None for the default one.
+        aero (bool): Whether the rotor drag and vortex ring state and ground effect are on.
     Returns:
-        times (list): Time in s at which each point was reached, or None for one that was not.
+        times (list): Time in s at which each point was reached or None.
         position (np.ndarray): Place of the drone at the end in m.
     """
     flags = dict(flap=True, vrs=True, ground=True) if aero else {}
@@ -73,6 +66,7 @@ def fly(waypoints=WAYPOINTS, device=None, aero=False):
 
 
 def main():
+    """Fly the waypoints and print when each one was reached."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--device", default=None, help="Warp device, the first CUDA device by default")
     parser.add_argument("--aero", action="store_true", help="turn on the rotor drag, the VRS, and the ground effect")

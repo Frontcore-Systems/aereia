@@ -9,7 +9,7 @@ import fly_waypoints
 from hover_env import MODEL, HoverEnv
 from pd_rate_controller import PdRateController
 
-# One world launches every kernel of a step one by one on the CPU, which takes minutes for these flights
+# Without a recorded CUDA graph these flights take minutes
 needs_cuda = pytest.mark.skipif(wp.get_cuda_device_count() == 0, reason="a recorded step needs a CUDA device")
 
 

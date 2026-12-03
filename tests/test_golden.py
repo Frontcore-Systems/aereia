@@ -13,7 +13,7 @@ META = json.loads(golden.META.read_text())
 
 def device_ready(device):
     """
-    Skip a device the traces were not recorded on, or a GPU other than the one that recorded them.
+    Skip a device or GPU the traces were not recorded on.
 
     Args:
         device (str): Device name of Warp.

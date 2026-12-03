@@ -1,8 +1,4 @@
-"""
-Hold one quadcopter of aeriea at a point from four motor commands, with the Gymnasium API.
-
-    python examples/hover_env.py         # Check the API, then let the PD rate controller fly it
-"""
+"""Hold one quadcopter at a point from four motor commands with the Gymnasium API."""
 from pathlib import Path
 
 import gymnasium as gym
@@ -18,12 +14,12 @@ from pd_rate_controller import PdRateController
 
 MODEL = Path(aeriea.__file__).resolve().parent / "robots" / "frame_a" / "mjcf" / "scene.xml"
 
-# Rotor speed at which the drone starts, near its hover, in rad/s
+# Rotor speed near hover at which the drone starts in rad/s
 START_SPEED = 970.0
 
 
 class HoverEnv(gym.Env):
-    """Rewards one drone for staying at a point, where an action is the command of its four motors."""
+    """Gymnasium environment that rewards one drone for holding a point."""
 
     metadata = {"render_modes": []}
 
@@ -35,8 +31,8 @@ class HoverEnv(gym.Env):
             steps_per_action (int): Physics steps of 1 ms that one action is held for.
             max_steps (int): Actions after which an episode is cut short.
             start_spread (float): Half-width of the box around the target that a start is drawn from in m.
-            device (str, None): Warp device, or None for the first CUDA device and else the CPU.
-            **aero (bool): Flags of the rotor aerodynamics, which are flap, wake, vrs, and ground.
+            device (str, None): Warp device or None for the first CUDA device.
+            **aero (bool): Flags of the rotor aerodynamics by name.
         """
         if steps_per_action < 1 or max_steps < 1:
             raise ValueError("steps_per_action and max_steps need to be at least 1")
@@ -48,7 +44,7 @@ class HoverEnv(gym.Env):
         self.dofs = self.stepper.rotors.dofs.cpu().numpy()
         self.spin = self.stepper.rotors.spin.cpu().numpy()
         self.action_space = gym.spaces.Box(0.0, 1.0, (4,), np.float32)
-        # Position error in m, velocity in m/s, the rotation matrix, and the body rates in rad/s
+        # Position error in m and velocity in m/s and rotation matrix and body rates in rad/s
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (18,), np.float32)
         self.steps = 0
 
@@ -110,8 +106,8 @@ class HoverEnv(gym.Env):
             action (np.ndarray): Command of the four motors between 0 and 1.
         Returns:
             obs (np.ndarray): Observation after the action.
-            reward (float): One for staying aloft, less the distance in m and a little of the speeds.
-            terminated (bool): Whether the drone fell, flipped, flew off, or left finite numbers.
+            reward (float): One for staying aloft less the distance in m and a little of the speeds.
+            terminated (bool): Whether the drone fell or flipped or flew off or left finite numbers.
             truncated (bool): Whether the episode reached max_steps.
             info (dict): The joint positions and velocities.
         """
@@ -132,6 +128,7 @@ class HoverEnv(gym.Env):
 
 
 def main():
+    """Check the Gymnasium API and let the PD rate controller hold the drone."""
     check_env(HoverEnv(max_steps=20), skip_render_check=True)
     print("HoverEnv passes the Gymnasium checks")
     env = HoverEnv(steps_per_action=1, max_steps=4000)

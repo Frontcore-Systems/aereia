@@ -1,4 +1,4 @@
-"""Find the scene file of the quadcopter, and hash the numbers of a model."""
+"""Find the scene file and hash the numbers of a model."""
 import hashlib
 import os
 from pathlib import Path
@@ -10,10 +10,10 @@ from .params import MODEL_REPOS
 
 def find_model(xml_file=None):
     """
-    Find the scene file from the argument, QUAD_XML, or the repo next to this one, in that order.
+    Find the scene file from the argument or QUAD_XML or the repo next to this one.
 
     Args:
-        xml_file (str, None): Path to the scene file, or None to look for it.
+        xml_file (str, None): Path to the scene file or None to look for it.
     Returns:
         xml_file (str): Path to the scene file.
     """
@@ -32,7 +32,7 @@ def find_model(xml_file=None):
 
 def fingerprint(model):
     """
-    Hash every number of a model, leaving out names, file paths, and the size of its buffer.
+    Hash every number of a model except its names and paths and buffer size.
 
     Args:
         model (mujoco.MjModel): Model to hash.

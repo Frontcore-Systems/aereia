@@ -53,13 +53,13 @@ class RotorModelWarp:
         Set the speed command of the rotors.
 
         Args:
-            omega_cmd (float or array): Speed command in rad/s for all rotors, each rotor, or each world.
+            omega_cmd (float or array): Speed command in rad/s for all rotors or each rotor or each world.
         """
         cmd = np.broadcast_to(np.asarray(omega_cmd, dtype=np.float32), (self.nworld, N_ROTORS))
         self.omega_cmd.assign(np.ascontiguousarray(cmd))
 
     def apply(self) -> None:
-        """Set the thrust of each rotor from its speed. Call it before every physics step."""
+        """Set the thrust of each rotor from its speed before a physics step."""
         wp.launch(_rotor_law, dim=(self.nworld, N_ROTORS),
                   inputs=[self.d.qvel, self.omega_cmd, self.dofs, self.spin, self.motor_ids, self.thrust_ids,
                           self.ref.k_thrust, self.ref.omega_max],
