@@ -72,13 +72,3 @@ def test_the_rotor_aerodynamics_give_their_golden_forces_for_every_combination_o
 
 def test_two_drones_on_the_physics_alone_fly_their_golden_rollout_for_every_combination_of_flags():
     assert_same(golden.plant_rollout("cpu"), load("plant_rollout", "cpu"))
-
-
-def test_the_hover_environment_flies_its_golden_rollouts():
-    assert_same(golden.hover_rollouts("cpu"), load("hover_rollout", "cpu"))
-
-
-def test_the_physics_alone_flies_the_motor_commands_of_the_hover_rollout_to_the_same_states():
-    recorded = load("hover_rollout", "cpu")
-    replay = golden.hover_replay("cpu", recorded)
-    assert_same(replay, {name: recorded[f"{golden.REPLAYED}/{name}"] for name in replay})

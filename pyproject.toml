@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aeriea"
+version = "0.1.0"
+description = "Racing quadcopter physics for MuJoCo Warp, from motor commands to the next state"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+dependencies = ["numpy", "mujoco"]
+
+[project.optional-dependencies]
+warp = ["warp-lang", "mujoco-warp", "torch"]
+examples = ["gymnasium"]
+test = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["*"]
+exclude = ["tests*", "examples*"]
+
+[tool.setuptools.package-data]
+"*" = ["robots/*/mjcf/*.xml", "robots/*/assets/meshes/*/*.stl"]

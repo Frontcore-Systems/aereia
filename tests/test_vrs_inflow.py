@@ -3,15 +3,11 @@ Test the vortex ring state model against the points and the curves of Johnson TP
 
 """
 
-import sys
-from pathlib import Path
-
 import numpy as np
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from env.params import VRS_GRID, VRS_MODEL  # noqa: E402
-from env.vrs_inflow import inflow, inflow_table  # noqa: E402
+from aeriea.params import VRS_GRID, VRS_MODEL
+from aeriea.vrs_inflow import inflow, inflow_table
 
 # Total inflow Vz + v the model curve of figure 39 passes through in vertical descent, read off the figure
 FIGURE_39 = ((0.41, 1.24), (0.21, 1.12), (0.00, 1.005), (-0.21, 0.91), (-0.455, 0.85), (-0.61, 0.88), (-0.79, 0.96),

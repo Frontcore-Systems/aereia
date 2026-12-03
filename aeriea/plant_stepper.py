@@ -1,13 +1,13 @@
-"""Physics alone on the host side, from motor commands to the next state."""
+"""Flies the physics from motor commands of the host, one row per drone and world."""
 import mujoco
 import mujoco_warp as mjw
 import numpy as np
 import warp as wp
 
-from env.drone_layout import DroneLayout
-from env.plant import Plant
-from env.rotors import Rotors
-from env.scene_builder import scene_spec
+from .drone_layout import DroneLayout
+from .plant import Plant
+from .rotors import Rotors
+from .scene_builder import scene_spec
 
 # Contacts and constraint rows per world and drone, as QuadBase sizes them
 NCONMAX, NJMAX = 64, 512
@@ -19,7 +19,7 @@ STATE_FIELDS = ("qpos", "qvel", "act", "ctrl", "qfrc_applied", "qacc_warmstart",
 class PlantStepper:
     """Builds a Plant as QuadBase does and flies it from motor commands of the host."""
 
-    def __init__(self, xml_file, worlds, drones=1, device="cpu", timestep=0.001, **aero):
+    def __init__(self, xml_file, worlds, drones=1, device="cpu", timestep=0.001, graph=False, **aero):
         """
         Args:
             xml_file (str): Scene file with one quadcopter.
@@ -27,6 +27,7 @@ class PlantStepper:
             drones (int): Quadcopters in each world.
             device (str): Warp device the physics runs on.
             timestep (float): Physics step in s.
+            graph (bool): Whether a CUDA device replays one recorded physics step instead of launching every kernel.
             **aero (bool): Flags of RotorAero, which are flap, wake, vrs, and ground.
         """
         self.device = wp.get_device(device)
@@ -46,6 +47,12 @@ class PlantStepper:
             self.rotors = Rotors(self.model, wp.device_to_torch(self.device))
             self.plant = Plant(self.model, self.model_wp, self.data, self.rotors, self.layout, timestep, **aero)
         self.motors, self.running, self.aero = self.plant.motors, self.plant.running, self.plant.aero
+        # One physics step recorded as a CUDA graph, or None to launch the kernels one by one
+        self.graph = None
+        if graph and self.device.is_cuda:
+            with wp.ScopedDevice(self.device), wp.ScopedCapture(device=self.device) as capture:
+                self.plant.launch()
+            self.graph = capture.graph
 
     def state(self):
         """
@@ -88,4 +95,7 @@ class PlantStepper:
         """
         self.motors.assign(np.ascontiguousarray(motors, dtype=np.float32))
         with wp.ScopedDevice(self.device):
-            self.plant.launch()
+            if self.graph is not None:
+                wp.capture_launch(self.graph)
+            else:
+                self.plant.launch()

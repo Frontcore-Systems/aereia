@@ -3,11 +3,9 @@ Golden traces of the physics, which test_golden.py compares bit for bit.
 
 Run this file to record them again, only after a named physics change.
 """
-import hashlib
 import itertools
 import json
 import subprocess
-import sys
 from pathlib import Path
 
 import mujoco
@@ -16,22 +14,20 @@ import numpy as np
 import torch
 import warp as wp
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "sim"))
-sys.path.insert(0, str(ROOT / "inference"))
-from env.hover import QuadHover  # noqa: E402
-from env.params import AERO_FLAGS  # noqa: E402
-from env.rotors import Rotors  # noqa: E402
-from env.rotors import write_controls  # noqa: E402
-from plant_stepper import STATE_FIELDS, PlantStepper  # noqa: E402
-from viewer.rotor_model import RotorModel  # noqa: E402
-from viewer.rotor_model_warp import RotorModelWarp  # noqa: E402
+import aeriea
+from aeriea.model import fingerprint
+from aeriea.params import AERO_FLAGS
+from aeriea.plant_stepper import PlantStepper
+from aeriea.rotor_model import RotorModel
+from aeriea.rotor_model_warp import RotorModelWarp
+from aeriea.rotors import Rotors, write_controls
 
+ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 META = FIXTURES / "golden_meta.json"
 
-# Model in git that every trace flies, a copy of robots/frame_a/mjcf
-MODEL = ROOT / "inference" / "mjcf" / "scene.xml"
+# Model of the package that every trace flies
+MODEL = Path(aeriea.__file__).resolve().parent / "robots" / "frame_a" / "mjcf" / "scene.xml"
 
 # Every combination of the rotor aerodynamics flags, from none to all four
 FLAGS = tuple(name.removeprefix("aero_") for name in AERO_FLAGS)
@@ -72,47 +68,8 @@ AERO_LAUNCHES = 25
 # Physics steps of the physics alone and how often its state is kept
 PLANT_STEPS, PLANT_EVERY = 300, 10
 
-# Worlds and policy steps of the hover rollouts, and the step after which every other world restarts
-HOVER_WORLDS, HOVER_STEPS, HOVER_RESTART = 8, 30, 15
-
-# Settings of QuadHover each hover rollout flies
-ALL_AERO = {f"aero_{flag}": True for flag in FLAGS}
-HOVER_VARIANTS = dict(
-    numpy=dict(fc_backend="numpy", domain_randomization=True),
-    warp=dict(fc_backend="warp", domain_randomization=True),
-    warp_aero=dict(fc_backend="warp", domain_randomization=True, **ALL_AERO),
-    # Ten physics steps back to back, the order a CUDA graph of graph_steps records
-    warp_aero_steps=dict(fc_backend="warp", domain_randomization=True, graph_steps=10, **ALL_AERO),
-    # The step and the restart worked out on the device, the code a torch CUDA graph records
-    warp_aero_torch_graph=dict(fc_backend="warp", domain_randomization=True, torch_graph=True, **ALL_AERO),
-    # Without randomization, so the physics alone can fly its motor commands again
-    warp_aero_plain=dict(fc_backend="warp", **ALL_AERO),
-)
-REPLAYED = "warp_aero_plain"
-
 # Traces each device records, since MuJoCo Warp steps on a CUDA device do not repeat bit for bit
-TRACES = dict(cpu=("rotor_aero", "plant_rollout", "hover_rollout"), cuda=("rotor_aero",))
-
-
-def fingerprint(model):
-    """
-    Hash every number of a model, leaving out names and file paths.
-
-    Args:
-        model (mujoco.MjModel): Model to hash.
-    Returns:
-        digest (str): Hex digest of the arrays and the options.
-    """
-    digest = hashlib.sha256()
-    for owner, prefix in ((model, ""), (model.opt, "opt.")):
-        for name in sorted(dir(owner)):
-            if name.startswith("_") or "name" in name or "path" in name or name == "nbuffer":
-                continue
-            value = getattr(owner, name)
-            if isinstance(value, (np.ndarray, int, float)) and not isinstance(value, bool):
-                digest.update((prefix + name).encode())
-                digest.update(np.ascontiguousarray(value).tobytes())
-    return digest.hexdigest()
+TRACES = dict(cpu=("rotor_aero", "plant_rollout"), cuda=("rotor_aero",))
 
 
 def combo_name(flags):
@@ -282,94 +239,6 @@ def plant_rollout(device):
     return trace
 
 
-def hover_rollout(device, settings, replayed=False):
-    """
-    Fly QuadHover from a fixed seed with seeded random sticks, restarting the worlds that end and every other world.
-
-    Args:
-        device (str): Device of the environment.
-        settings (dict): Arguments of QuadHover.
-        replayed (bool): Whether to keep the start and every motor command, and fly on without the forced restart.
-    Returns:
-        trace (dict): Observation, reward, end flag, and state after each policy step.
-    """
-    torch.manual_seed(0)
-    np.random.seed(0)
-    env = QuadHover(num_envs=HOVER_WORLDS, xml_file=str(MODEL), device=device, **settings)
-    running = torch.ones(HOVER_WORLDS, dtype=torch.bool, device=device)
-    env.reset_all(running)
-    trace = {}
-    commands = []
-    if replayed:
-        trace.update({f"start/{name}": value for name, value in
-                      ((name, getattr(env._data_wp, name).numpy().copy()) for name in STATE_FIELDS)})
-        launch = env._control.launch
-
-        def launch_and_keep():
-            launch()
-            commands.append(env._fc.loop_motors.numpy().copy())
-        env._control.launch = launch_and_keep
-    drawn = torch.Generator().manual_seed(1)
-    every_other = torch.arange(HOVER_WORLDS, device=device) % 2 == 0
-    kept = {name: [] for name in ("obs", "reward", "absorbing", "qpos", "qvel")}
-    for step in range(HOVER_STEPS):
-        action = 0.4 * (2.0 * torch.rand(HOVER_WORLDS, 4, generator=drawn) - 1.0)
-        obs, reward, absorbing, _ = env.step_all(running, action.to(device))
-        for name, value in (("obs", obs), ("reward", reward), ("absorbing", absorbing), ("qpos", env._qpos()),
-                            ("qvel", env._qvel())):
-            kept[name].append(value.detach().cpu().numpy().copy())
-        if step == HOVER_RESTART and not replayed:
-            absorbing = absorbing | every_other
-        if absorbing.any():
-            env.reset_all(absorbing)
-    env.stop()
-    trace.update({name: np.asarray(values) for name, values in kept.items()})
-    if replayed:
-        trace["motors"] = np.asarray(commands)
-    return trace
-
-
-def hover_rollouts(device):
-    """
-    Fly every hover variant.
-
-    Args:
-        device (str): Device of the environments.
-    Returns:
-        trace (dict): Trace of each variant under its name.
-    """
-    trace = {}
-    for name, settings in HOVER_VARIANTS.items():
-        flown = hover_rollout(device, settings, replayed=name == REPLAYED)
-        trace.update({f"{name}/{key}": value for key, value in flown.items()})
-    return trace
-
-
-def hover_replay(device, recorded):
-    """
-    Fly the motor commands of the replayed hover rollout on the physics alone.
-
-    Args:
-        device (str): Warp device to run on.
-        recorded (dict): Trace of hover_rollouts with the start and the motor commands.
-    Returns:
-        trace (dict): Joint positions and velocities after each policy step.
-    """
-    start = {name: recorded[f"{REPLAYED}/start/{name}"] for name in STATE_FIELDS}
-    flags = {flag: bool(HOVER_VARIANTS[REPLAYED].get(f"aero_{flag}", False)) for flag in FLAGS}
-    stepper = PlantStepper(MODEL, HOVER_WORLDS, device=device, **flags)
-    stepper.set_state(start)
-    motors = recorded[f"{REPLAYED}/motors"]
-    per_step = len(motors) // HOVER_STEPS
-    kept = dict(qpos=[], qvel=[])
-    for step, command in enumerate(motors):
-        stepper.step(command)
-        if step % per_step == per_step - 1:
-            kept["qpos"].append(stepper.data.qpos.numpy().copy())
-            kept["qvel"].append(stepper.data.qvel.numpy().copy())
-    return {name: np.asarray(values) for name, values in kept.items()}
-
-
 def devices():
     """
     List the devices traces are recorded on.
@@ -401,7 +270,7 @@ def all_traces(device):
     Returns:
         traces (dict): Each trace of TRACES by its name.
     """
-    made = dict(rotor_aero=rotor_aero, plant_rollout=plant_rollout, hover_rollout=hover_rollouts)
+    made = dict(rotor_aero=rotor_aero, plant_rollout=plant_rollout)
     return {name: made[name](device) for name in TRACES[device_tag(device)]}
 
 
@@ -428,12 +297,6 @@ def record():
             check_same(first[name], again[name], f"{name} on {device}")
             np.savez_compressed(FIXTURES / f"golden_{name}_{device_tag(device)}.npz", **first[name])
             meta["recorded"].setdefault(name, []).append(device_tag(device))
-    with np.load(FIXTURES / "golden_hover_rollout_cpu.npz") as fixture:
-        recorded = dict(fixture)
-    replay = hover_replay("cpu", recorded)
-    if any(not np.array_equal(replay[name], recorded[f"{REPLAYED}/{name}"]) for name in replay):
-        raise AssertionError("the physics alone does not fly the motor commands of the hover rollout again")
-    meta["recorded"]["hover_replay"] = ["cpu"]
     META.write_text(json.dumps(meta, indent=2) + "\n")
 
 

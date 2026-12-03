@@ -1,7 +1,7 @@
 {
-  "model": "inference/mjcf/scene.xml",
+  "model": "aeriea/robots/frame_a/mjcf/scene.xml",
   "fingerprint": "6025125592588626d090c23e050fcc10895b9af8c18b520e79820b68fbe6a930",
-  "commit": "0f021d1",
+  "commit": "86c6de1",
   "versions": {
     "mujoco": "4.0.1",
     "mujoco_warp": "4.0.1",
@@ -19,12 +19,6 @@
       "cuda"
     ],
     "plant_rollout": [
-      "cpu"
-    ],
-    "hover_rollout": [
-      "cpu"
-    ],
-    "hover_replay": [
       "cpu"
     ]
   }
