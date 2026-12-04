@@ -7,10 +7,13 @@ import numpy as np
 
 from .params import MODEL_REPOS
 
+# Scene of the frame_a model that ships with this package
+FRAME_A_SCENE = Path(__file__).resolve().parent / "robots" / "frame_a" / "mjcf" / "scene.xml"
+
 
 def find_model(xml_file=None):
     """
-    Find the scene file from the argument or QUAD_XML or the repo next to this one.
+    Find the scene file from the argument, QUAD_XML, the frame_a model of this package, or the repo next to this one.
 
     Args:
         xml_file (str, None): Path to the scene file or None to look for it.
@@ -19,6 +22,9 @@ def find_model(xml_file=None):
     """
     if xml_file is None:
         xml_file = os.environ.get("QUAD_XML")
+    if xml_file is None and FRAME_A_SCENE.exists():
+        # The model this package ships, which every copy elsewhere is byte-identical to
+        xml_file = FRAME_A_SCENE
     if xml_file is None:
         root = Path(__file__).resolve().parents[2]
         for name in MODEL_REPOS:
@@ -26,7 +32,7 @@ def find_model(xml_file=None):
                 xml_file = root / name / "mjcf" / "scene.xml"
                 break
     if xml_file is None or not Path(xml_file).exists():
-        raise FileNotFoundError("scene.xml of inference-suite not found; pass xml_file or set QUAD_XML")
+        raise FileNotFoundError("scene.xml not found; pass xml_file or set QUAD_XML")
     return str(xml_file)
 
 
